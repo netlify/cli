@@ -36,6 +36,10 @@ class RepoDataLookupError extends Error {
 
 const redactCredentials = (url: string): string => url.replace(/\/\/[^/@]*@/, '//***@')
 
+interface GitConfig {
+  remote?: Record<string, { url: string }>
+}
+
 const getRepoData = async ({
   remoteName,
   workingDir,
@@ -48,7 +52,7 @@ const getRepoData = async ({
     if (!gitDirectory) {
       throw new RepoDataLookupError('No Git remote found', 'no-remote')
     }
-    const gitConfig = await util.promisify(gitconfiglocal)(workingDir)
+    const gitConfig: GitConfig | undefined = await util.promisify(gitconfiglocal)(workingDir)
 
     if (!gitConfig?.remote || Object.keys(gitConfig.remote).length === 0) {
       throw new RepoDataLookupError('No Git remote found', 'no-remote')
@@ -61,8 +65,8 @@ const getRepoData = async ({
     }
 
     if (!remoteName) {
-      const remotes = Object.keys(gitConfig.remote)
-      remoteName = remotes.find((remote) => remote === 'origin') || remotes[0]
+      const remoteNames = Object.keys(gitConfig.remote)
+      remoteName = remoteNames.find((name) => name === 'origin') || remoteNames[0]
     }
 
     if (
@@ -81,6 +85,7 @@ const getRepoData = async ({
     // TODO(serhalp): Validate more aggressively? We should probably require `owner`, `repo`, `host`?
     if (parsedUrl == null) {
       throw new RepoDataLookupError(
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- FIXME: a remote can lack a `url`, which this type doesn't model
         `The specified Git remote ${remoteName} is not a valid URL: ${redactCredentials(String(url))}`,
         'invalid-url',
       )
