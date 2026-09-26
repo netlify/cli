@@ -37,7 +37,7 @@ class RepoDataLookupError extends Error {
 const redactCredentials = (url: string): string => url.replace(/\/\/[^/@]*@/, '//***@')
 
 interface GitConfig {
-  remote?: Record<string, { url: string }>
+  remote?: Partial<Record<string, { url?: string }>>
 }
 
 const getRepoData = async ({
@@ -52,9 +52,10 @@ const getRepoData = async ({
     if (!gitDirectory) {
       throw new RepoDataLookupError('No Git remote found', 'no-remote')
     }
-    const gitConfig: GitConfig | undefined = await util.promisify(gitconfiglocal)(workingDir)
+    const gitConfig: GitConfig = await util.promisify(gitconfiglocal)(workingDir)
+    const remotes = gitConfig.remote
 
-    if (!gitConfig?.remote || Object.keys(gitConfig.remote).length === 0) {
+    if (!remotes || Object.keys(remotes).length === 0) {
       throw new RepoDataLookupError('No Git remote found', 'no-remote')
     }
 
@@ -65,28 +66,24 @@ const getRepoData = async ({
     }
 
     if (!remoteName) {
-      const remoteNames = Object.keys(gitConfig.remote)
+      const remoteNames = Object.keys(remotes)
       remoteName = remoteNames.find((name) => name === 'origin') || remoteNames[0]
     }
 
-    if (
-      !Object.prototype.hasOwnProperty.call(gitConfig.remote, remoteName) ||
-      !gitConfig.remote[remoteName] ||
-      Object.keys(gitConfig.remote[remoteName]).length === 0
-    ) {
+    const remote = Object.hasOwn(remotes, remoteName) ? remotes[remoteName] : undefined
+    if (!remote || Object.keys(remote).length === 0) {
       throw new RepoDataLookupError(
         `The specified remote "${remoteName}" is not defined in Git repo. Please use --git-remote-name flag to specify a remote.`,
         'unknown-remote',
       )
     }
 
-    const { url } = gitConfig.remote[remoteName]
+    const { url = '' } = remote
     const parsedUrl = parseGithubUrl(url)
     // TODO(serhalp): Validate more aggressively? We should probably require `owner`, `repo`, `host`?
     if (parsedUrl == null) {
       throw new RepoDataLookupError(
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- FIXME: a remote can lack a `url`, which this type doesn't model
-        `The specified Git remote ${remoteName} is not a valid URL: ${redactCredentials(String(url))}`,
+        `The specified Git remote ${remoteName} is not a valid URL: ${redactCredentials(url)}`,
         'invalid-url',
       )
     }
