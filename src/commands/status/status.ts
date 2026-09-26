@@ -1,6 +1,5 @@
 import clean from 'clean-deep'
 import { getLegacyConfigFilePath } from '@netlify/dev-utils'
-import type { OptionValues } from 'commander'
 import prettyjson from 'prettyjson'
 
 import {
@@ -16,6 +15,7 @@ import {
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type { TokenLocation } from '../../utils/types.js'
 import type BaseCommand from '../base-command.js'
+import type { StatusOptionValues } from './option_values.js'
 
 // TODO: centralize these in a shared error-code dictionary alongside the exit codes.
 export const STATUS_ERROR_CODES = {
@@ -38,14 +38,10 @@ const formatTokenStorage = (location: TokenLocation): string => {
   }
 }
 
-interface StatusOptions extends OptionValues {
-  json?: boolean
-}
-
-export const status = async (options: StatusOptions, command: BaseCommand) => {
+export const status = async (options: StatusOptionValues, command: BaseCommand) => {
   const { accounts, api, globalConfig, site, siteInfo } = command.netlify
   const currentUserId = globalConfig.get('userId') as string | undefined
-  const [accessToken, tokenLocation] = await getToken(options.auth as string | undefined)
+  const [accessToken, tokenLocation] = await getToken(options.auth)
 
   if (!accessToken) {
     if (options.json) {
