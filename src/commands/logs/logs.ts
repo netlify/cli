@@ -34,6 +34,7 @@ import {
   validateFunctionCount,
 } from './sources/functions.js'
 import { fetchServerHistoricalLogs, streamServer } from './sources/server.js'
+import { getErrorMessage } from '../../utils/errors.js'
 
 type Source = 'functions' | 'edge-functions' | 'deploy' | 'server'
 const VALID_SOURCES: Source[] = ['functions', 'edge-functions', 'deploy', 'server']
@@ -176,7 +177,7 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     try {
       sources = parseSources(rawSources)
     } catch (error) {
-      return logAndThrowError((error as Error).message)
+      return logAndThrowError(getErrorMessage(error))
     }
   } else {
     sources = []
@@ -213,7 +214,7 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       urlBranch = resolved.branch
       deployTargeted = deployId !== undefined
     } catch (error) {
-      const message = (error as Error).message
+      const message = getErrorMessage(error)
       if (message.includes("doesn't seem to match") && siteInfo.name) {
         const parts = [
           netlifyCommand(),
@@ -252,7 +253,7 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       }
       historicalRange = { from, to }
     } catch (error) {
-      return logAndThrowError((error as Error).message)
+      return logAndThrowError(getErrorMessage(error))
     }
   }
 
@@ -511,7 +512,7 @@ export const runFollowMode = async ({
         }
         streamFunctions(selected, siteId, accessToken, onEntry, deployId, onStreamError)
       } catch (error) {
-        return logAndThrowError((error as Error).message)
+        return logAndThrowError(getErrorMessage(error))
       }
     }
   }

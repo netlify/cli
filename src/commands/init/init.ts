@@ -1,8 +1,9 @@
 import { confirm, select } from '@inquirer/prompts'
 import { isEmpty } from '../../utils/object-utilities.js'
 
-import { type APIError, chalk, exit, log, logAndThrowError, netlifyCommand, warn } from '../../utils/command-helpers.js'
+import { chalk, exit, log, logAndThrowError, netlifyCommand, warn } from '../../utils/command-helpers.js'
 import getRepoData, { type RepoData, type RepoDataError } from '../../utils/get-repo-data.js'
+import { getErrorMessage, isAPIError } from '../../utils/errors.js'
 import { ensureNetlifyIgnore } from '../../utils/gitignore.js'
 import { configureRepo } from '../../utils/init/config.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
@@ -145,7 +146,7 @@ const getLinkedSiteInfo = async (command: BaseCommand): Promise<SiteInfo | undef
   try {
     return (await api.getSite({ siteId: siteInfo.id })) as unknown as SiteInfo
   } catch (error_) {
-    const { status, message } = error_ as APIError
+    const status = isAPIError(error_) ? error_.status : undefined
     const unusableLinks: Partial<Record<number, { reason: string; warning: string }>> = {
       403: {
         reason: 'forbidden',
@@ -156,11 +157,11 @@ const getLinkedSiteInfo = async (command: BaseCommand): Promise<SiteInfo | undef
         warning: `The Netlify project ${siteInfo.id} linked to this folder no longer exists. Continuing without it.`,
       },
     }
-    const unusableLink = unusableLinks[status]
+    const unusableLink = status === undefined ? undefined : unusableLinks[status]
     if (unusableLink === undefined) {
       return logAndThrowError(
         `Could not load the Netlify project ${siteInfo.id} linked to this folder (${
-          status ? `status ${status.toString()}` : message
+          status ? `status ${status.toString()}` : getErrorMessage(error_)
         }). Try again, or run ${chalk.cyanBright.bold(`${netlifyCommand()} unlink`)} to start over.`,
       )
     }
