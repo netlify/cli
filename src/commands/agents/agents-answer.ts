@@ -1,7 +1,6 @@
-import { checkbox, input, select } from '@inquirer/prompts'
-
 import { chalk, exit, log, logAndThrowError, logError, logJson } from '../../utils/command-helpers.js'
 import { EXIT_CODES } from '../../utils/exit-codes.js'
+import { promptMultiselect, promptSelect, promptText } from '../../utils/prompts/index.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type BaseCommand from '../base-command.js'
 import { followAndReport } from './agents-logs.js'
@@ -30,22 +29,22 @@ const parseAnswer = (raw: string, question: AgentRunnerQuestion): Answer => {
 const askQuestion = async (question: AgentRunnerQuestion): Promise<Answer> => {
   const options = question.options ?? []
   if (options.length === 0) {
-    return (await input({ message: question.question })).trim() || null
+    return (await promptText({ message: question.question })).trim() || null
   }
 
   const choices = [
-    ...options.map((option) => ({ name: option.label, value: option.label, description: option.description })),
-    { name: 'Something else (type it)', value: OTHER_CHOICE },
+    ...options.map((option) => ({ value: option.label, label: option.label, hint: option.description })),
+    { value: OTHER_CHOICE, label: 'Something else (type it)' },
   ]
 
   if (question.multiSelect) {
-    const picked = await checkbox({ message: question.question, choices })
+    const picked = await promptMultiselect({ message: question.question, options: choices, required: false })
     if (!picked.includes(OTHER_CHOICE)) return picked
-    return [...picked.filter((value) => value !== OTHER_CHOICE), await input({ message: 'Your answer:' })]
+    return [...picked.filter((value) => value !== OTHER_CHOICE), await promptText({ message: 'Your answer:' })]
   }
 
-  const picked = await select({ message: question.question, choices })
-  return picked === OTHER_CHOICE ? input({ message: 'Your answer:' }) : picked
+  const picked = await promptSelect({ message: question.question, options: choices })
+  return picked === OTHER_CHOICE ? promptText({ message: 'Your answer:' }) : picked
 }
 
 const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boolean) => {

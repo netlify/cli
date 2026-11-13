@@ -4,9 +4,9 @@ import type BaseCommand from '../../../../src/commands/base-command.js'
 import { agentsAnswer } from '../../../../src/commands/agents/agents-answer.js'
 import type { AgentRunnerQuestion, AgentRunnerSession } from '../../../../src/commands/agents/types.js'
 
-const prompts = vi.hoisted(() => ({ input: vi.fn(), select: vi.fn(), checkbox: vi.fn() }))
+const prompts = vi.hoisted(() => ({ promptText: vi.fn(), promptSelect: vi.fn(), promptMultiselect: vi.fn() }))
 
-vi.mock('@inquirer/prompts', () => prompts)
+vi.mock('../../../../src/utils/prompts/index.js', () => prompts)
 vi.mock('../../../../src/utils/scripted-commands.js', () => ({ isInteractive: () => true }))
 
 const OTHER = '__other__'
@@ -53,21 +53,26 @@ describe('agents:answer prompts', () => {
     }
     const extra = { question: 'Anything else?' }
 
-    prompts.select.mockResolvedValueOnce('Name and email').mockResolvedValueOnce(OTHER)
-    prompts.checkbox.mockResolvedValueOnce(['Owner', OTHER])
-    prompts.input.mockResolvedValueOnce('A webhook').mockResolvedValueOnce('A shared inbox').mockResolvedValueOnce('  ')
+    prompts.promptSelect.mockResolvedValueOnce('Name and email').mockResolvedValueOnce(OTHER)
+    prompts.promptMultiselect.mockResolvedValueOnce(['Owner', OTHER])
+    prompts.promptText
+      .mockResolvedValueOnce('A webhook')
+      .mockResolvedValueOnce('A shared inbox')
+      .mockResolvedValueOnce('  ')
 
     const call = await answer([fields, destination, notify, extra])
 
-    expect(prompts.select).toHaveBeenNthCalledWith(1, {
+    expect(prompts.promptSelect).toHaveBeenNthCalledWith(1, {
       message: 'Which fields?',
-      choices: [
-        { name: 'Name and email', value: 'Name and email', description: 'The minimum' },
-        { name: 'Something else (type it)', value: OTHER },
+      options: [
+        { value: 'Name and email', label: 'Name and email', hint: 'The minimum' },
+        { value: OTHER, label: 'Something else (type it)' },
       ],
     })
-    expect(prompts.checkbox).toHaveBeenCalledWith(expect.objectContaining({ message: 'Who gets notified?' }))
-    expect(prompts.input).toHaveBeenLastCalledWith({ message: 'Anything else?' })
+    expect(prompts.promptMultiselect).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Who gets notified?', required: false }),
+    )
+    expect(prompts.promptText).toHaveBeenLastCalledWith({ message: 'Anything else?' })
     expect(call).toMatchObject({
       agent_runner_id: 'run_1',
       agent_runner_session_id: 'session_1',
@@ -76,13 +81,13 @@ describe('agents:answer prompts', () => {
   })
 
   test('sends the picked options of a multi-select question as they are', async () => {
-    prompts.checkbox.mockResolvedValueOnce(['Owner', 'Team'])
+    prompts.promptMultiselect.mockResolvedValueOnce(['Owner', 'Team'])
 
     const call = await answer([
       { question: 'Who?', multiSelect: true, options: [{ label: 'Owner' }, { label: 'Team' }] },
     ])
 
     expect(call.body.response).toEqual([['Owner', 'Team']])
-    expect(prompts.input).not.toHaveBeenCalled()
+    expect(prompts.promptText).not.toHaveBeenCalled()
   })
 })

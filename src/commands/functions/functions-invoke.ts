@@ -2,11 +2,11 @@ import fs from 'fs'
 import { createRequire } from 'module'
 import path from 'path'
 
-import { select } from '@inquirer/prompts'
 import fetch from 'node-fetch'
 
 import { NETLIFYDEVWARN, chalk, logAndThrowError, exit } from '../../utils/command-helpers.js'
 import { BACKGROUND, CLOCKWORK_USERAGENT, type LocalFunction, getFunctions } from '../../utils/functions/index.js'
+import { promptSelect } from '../../utils/prompts/index.js'
 import type BaseCommand from '../base-command.js'
 import type { FunctionsInvokeOptionValues } from './option_values.js'
 
@@ -108,9 +108,9 @@ const getNameFromArgs = async function (
     )
   }
 
-  return await select({
+  return await promptSelect({
     message: 'Pick a function to trigger',
-    choices: functionNames,
+    options: functionNames.map((name) => ({ value: name })),
   })
 }
 

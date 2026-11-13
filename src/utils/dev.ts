@@ -241,11 +241,4 @@ export const acquirePort = async ({
   return acquiredPort
 }
 
-export const processOnExit = (fn: (...args: unknown[]) => void) => {
-  const signals = ['SIGINT', 'SIGTERM', 'SIGQUIT', 'SIGHUP', 'exit']
-  signals.forEach((signal) => {
-    process.on(signal, fn)
-  })
-}
-
 export const UNLINKED_SITE_MOCK_ID = 'unlinked'

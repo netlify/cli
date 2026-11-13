@@ -6,9 +6,7 @@ import path, { dirname, join, relative } from 'path'
 import process from 'process'
 import { fileURLToPath, pathToFileURL } from 'url'
 
-import { input, search, select, Separator } from '@inquirer/prompts'
 import { findUp } from 'find-up'
-import fuzzy from 'fuzzy'
 import fetch from 'node-fetch'
 import { createSpinner } from 'nanospinner'
 
@@ -24,6 +22,7 @@ import {
 import { copyTemplateDir } from '../../utils/copy-template-dir/copy-template-dir.js'
 import { getDotEnvVariables, injectEnvVariables } from '../../utils/dev.js'
 import execa from '../../utils/execa.js'
+import { promptAutocomplete, promptSelect, promptText } from '../../utils/prompts/index.js'
 import { readRepoURL, validateRepoURL } from '../../utils/read-repo-url.js'
 import type BaseCommand from '../base-command.js'
 import type { NetlifyOptions } from '../types.js'
@@ -38,8 +37,8 @@ const templatesDir = path.resolve(dirname(fileURLToPath(import.meta.url)), '../.
  * each `value` property in this list.
  */
 const languages = [
-  { name: 'JavaScript', value: 'javascript' },
-  { name: 'TypeScript', value: 'typescript' },
+  { label: 'JavaScript', value: 'javascript' },
+  { label: 'TypeScript', value: 'typescript' },
 ]
 
 const MOON_SPINNER = {
@@ -65,10 +64,8 @@ interface FunctionTemplate extends FunctionTemplateMetadata {
 }
 
 interface TemplateChoice {
-  name: string
+  label: string
   value: FunctionTemplate
-  short: string
-  score?: number
 }
 
 interface TemplatePackageJson {
@@ -115,36 +112,17 @@ const getNameFromArgs = async function (
     return argumentName
   }
 
-  return await input({
-    message: 'Name your function:',
-    default: defaultName,
-    // this has some nuance i have ignored, eg crossenv and i18n concerns
-    validate: (val) => isValidFunctionName(val),
+  return await promptText({
+    message: 'Name your function',
+    defaultValue: defaultName,
+    validate: (value) =>
+      isValidFunctionName(value)
+        ? undefined
+        : 'Function names must only contain letters, numbers, hyphens, underscores, or dots.',
   })
 }
 
-// FIXME: template choices have no `description`, so every searched string ends with "undefined"
-const filterRegistry = function (registry: (TemplateChoice & { description?: undefined })[], input: string) {
-  const temp = registry.map((value) => value.name + value.description)
-  const filteredTemplates = fuzzy.filter(input, temp)
-  const filteredTemplateNames = new Set(
-    filteredTemplates.map((filteredTemplate) => (input ? filteredTemplate.string : filteredTemplate)),
-  )
-  return registry
-    .filter((t) => filteredTemplateNames.has(t.name + t.description))
-    .map((t) => {
-      // add the score
-      // @ts-expect-error FIXME: `find` can return `undefined`, which would make this destructuring throw
-      const { score } = filteredTemplates.find((filteredTemplate) => filteredTemplate.string === t.name + t.description)
-      t.score = score
-      return t
-    })
-}
-
-const formatRegistryArrayForInquirer = async function (
-  lang: string,
-  funcType: FunctionType,
-): Promise<TemplateChoice[]> {
+const formatTemplateOptions = async function (lang: string, funcType: FunctionType): Promise<TemplateChoice[]> {
   const folders = await readdir(path.join(templatesDir, lang), { withFileTypes: true })
 
   const imports = await Promise.all(
@@ -156,7 +134,7 @@ const formatRegistryArrayForInquirer = async function (
           const template = (await import(pathToFileURL(templatePath).href)) as { default?: FunctionTemplateMetadata }
           return template.default
         } catch {
-          // noop if import fails we don't break the whole inquirer
+          // A broken template shouldn't break the whole prompt.
           return undefined
         }
       }),
@@ -175,10 +153,8 @@ const formatRegistryArrayForInquirer = async function (
     .map((t): TemplateChoice => {
       const template = Object.assign(t, { lang })
       return {
-        // confusing but this is the format inquirer wants
-        name: `[${template.name}] ${template.description}`,
+        label: `[${template.name}] ${template.description}`,
         value: template,
-        short: `${lang}-${template.name}`,
       }
     })
   return registry
@@ -192,18 +168,16 @@ const pickTemplate = async function (
   funcType: FunctionType,
 ): Promise<FunctionTemplate | 'url' | 'report'> {
   const specialCommands = [
-    new Separator(),
     {
-      name: `Clone template from GitHub URL`,
+      label: 'Clone template from GitHub URL',
       value: 'url' as const,
-      short: 'gh-url',
+      hint: 'prompts for a URL',
     },
     {
-      name: `Report issue with, or suggest a new template`,
+      label: 'Report issue with, or suggest a new template',
       value: 'report' as const,
-      short: 'gh-report',
+      hint: 'github.com/netlify/cli/issues',
     },
-    new Separator(),
   ]
 
   let language = languageFromFlag
@@ -214,16 +188,16 @@ const pickTemplate = async function (
         ? languages.filter((lang) => lang.value === 'javascript' || lang.value === 'typescript')
         : languages.filter(Boolean)
 
-    language = await select({
-      choices: langs,
+    language = await promptSelect({
       message: 'Select the language of your function',
+      options: langs,
     })
   }
 
   let templatesForLanguage: TemplateChoice[]
 
   try {
-    templatesForLanguage = await formatRegistryArrayForInquirer(language, funcType)
+    templatesForLanguage = await formatTemplateOptions(language, funcType)
   } catch {
     return logAndThrowError(`Invalid language: ${language}`)
   }
@@ -238,42 +212,25 @@ const pickTemplate = async function (
     return match.value
   }
 
-  const chosenTemplate = await search<FunctionTemplate | 'url' | 'report'>({
-    message: 'Pick a template',
-    source(input: string | undefined) {
-      // if Edge Functions template, don't show url option
-      // @ts-expect-error FIXME: separators have no `value`
-      const edgeCommands = specialCommands.filter((val) => val.value !== 'url')
-      const parsedSpecialCommands = funcType === 'edge' ? edgeCommands : specialCommands
+  const parsedSpecialCommands =
+    funcType === 'edge' ? specialCommands.filter((cmd) => cmd.value !== 'url') : specialCommands
 
-      if (!input || input === '') {
-        // show separators
-        return [...templatesForLanguage, ...parsedSpecialCommands]
-      }
-      // only show filtered results sorted by score
-      const answers = [...filterRegistry(templatesForLanguage, input), ...parsedSpecialCommands].sort(
-        // @ts-expect-error FIXME: special commands have no `score`, so this comparator can return `NaN`
-        (answerA, answerB) => answerB.score - answerA.score,
-      )
-      return answers
-    },
+  return await promptAutocomplete<FunctionTemplate | 'url' | 'report'>({
+    message: 'Pick a template',
+    options: [...templatesForLanguage, ...parsedSpecialCommands],
   })
-  return chosenTemplate
 }
 
 const DEFAULT_PRIORITY = 999
 
-const selectTypeOfFunc = async (): Promise<FunctionType> => {
-  const functionTypes = [
-    { name: 'Edge function (Deno)', value: 'edge' as const },
-    { name: 'Serverless function (Node)', value: 'serverless' as const },
-  ]
-
-  return await select({
+const selectTypeOfFunc = async (): Promise<FunctionType> =>
+  promptSelect<FunctionType>({
     message: "Select the type of function you'd like to create",
-    choices: functionTypes,
+    options: [
+      { label: 'Edge function (Deno)', value: 'edge' },
+      { label: 'Serverless function (Node)', value: 'serverless' },
+    ],
   })
-}
 
 const ensureEdgeFuncDirExists = function (command: BaseCommand) {
   const { config, site } = command.netlify
@@ -316,9 +273,9 @@ const promptFunctionsDirectory = async (command: BaseCommand): Promise<string> =
     )
   }
 
-  const functionsDir = await input({
-    message: 'Enter the path, relative to your project, where your functions should live:',
-    default: 'netlify/functions',
+  const functionsDir = await promptText({
+    message: 'Enter the path, relative to your project, where your functions should live',
+    defaultValue: 'netlify/functions',
   })
 
   try {
@@ -510,9 +467,9 @@ const scaffoldFromTemplate = async function (
   // pull the rest of the metadata from the template
   const chosenTemplate = await pickTemplate(options, funcType)
   if (chosenTemplate === 'url') {
-    const chosenUrl = await input({
-      message: 'URL to clone: ',
-      validate: (val) => Boolean(validateRepoURL(val)),
+    const chosenUrl = await promptText({
+      message: 'URL to clone',
+      validate: (value) => (validateRepoURL(value ?? '') ? undefined : 'Enter a GitHub repository URL'),
     })
     options.url = chosenUrl.trim()
     try {
@@ -605,11 +562,10 @@ const registerEFInToml = async (funcName: string, options: NetlifyOptions) => {
     log(`${NETLIFYDEVLOG} \`${relConfigFilePath}\` file does not exist yet. Creating it...`)
   }
 
-  let funcPath = await input({
-    message: `What route do you want your edge function to be invoked on?`,
-    default: '/test',
-    // Todo: add more validation?
-    validate: (val) => Boolean(val),
+  let funcPath = await promptText({
+    message: 'What route do you want your edge function to be invoked on?',
+    defaultValue: '/test',
+    validate: (value) => (value ? undefined : 'Enter a route'),
   })
 
   // Make sure path begins with a '/'

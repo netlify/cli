@@ -1,6 +1,5 @@
-import { input, select } from '@inquirer/prompts'
-
 import { chalk, logAndThrowError, log, logJson } from '../../utils/command-helpers.js'
+import { promptSelect, promptText } from '../../utils/prompts/index.js'
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentsCreateOptionValues } from './option_values.js'
@@ -32,9 +31,12 @@ export const agentsCreate = async (promptArg: string, options: AgentsCreateOptio
 
   // Interactive prompt if not provided
   if (!prompt && !promptArg) {
-    finalPrompt = await input({
+    finalPrompt = await promptText({
       message: 'What would you like the agent to do?',
-      validate: validatePrompt,
+      validate: (value) => {
+        const result = validatePrompt(value ?? '')
+        return typeof result === 'string' ? result : undefined
+      },
     })
   } else {
     finalPrompt = (promptArg || prompt) ?? ''
@@ -47,10 +49,10 @@ export const agentsCreate = async (promptArg: string, options: AgentsCreateOptio
 
   // Agent selection if not provided
   if (!agent) {
-    agent = await select({
+    agent = await promptSelect({
       message: 'Which agent would you like to use?',
-      choices: AVAILABLE_AGENTS,
-      default: 'claude',
+      options: AVAILABLE_AGENTS.map(({ name, value }) => ({ value, label: name })),
+      initialValue: 'claude',
     })
   } else {
     agent = resolveAgentAlias(agent)
@@ -66,15 +68,10 @@ export const agentsCreate = async (promptArg: string, options: AgentsCreateOptio
     } else if (!branch) {
       const defaultBranch = siteInfo.build_settings?.repo_branch
 
-      const branchInput = await input({
+      const branchInput = await promptText({
         message: 'Which branch would you like to work on?',
-        default: defaultBranch,
-        validate: (value: string) => {
-          if (!value || value.trim().length === 0) {
-            return 'Branch name is required'
-          }
-          return true
-        },
+        defaultValue: defaultBranch,
+        validate: (value) => (value?.trim() ? undefined : 'Branch name is required'),
       })
 
       branch = branchInput.trim()
