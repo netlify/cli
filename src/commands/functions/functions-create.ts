@@ -170,12 +170,7 @@ const formatRegistryArrayForInquirer = async function (
         return priorityDiff
       }
 
-      // This branch is needed because `Array.prototype.sort` was not stable
-      // until Node 11, so the original sorting order from `fs.readdirSync`
-      // was not respected. We can simplify this once we drop support for
-      // Node 10.
-      // @ts-expect-error FIXME: subtracting two objects always yields `NaN`
-      return templateA - templateB
+      return 0
     })
     .map((t): TemplateChoice => {
       const template = Object.assign(t, { lang })
