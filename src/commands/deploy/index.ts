@@ -101,7 +101,7 @@ For detailed configuration options, see the Netlify documentation.`,
     )
     .option(
       '--secret-env <KEY=VALUE>',
-      'Set a secret environment variable for this deploy only. Available to deployed functions, edge functions and Netlify Server, not to builds. The value is masked in the Netlify UI and API. Can be specified multiple times.',
+      'Set a secret environment variable for this deploy only. Available to deployed Functions, Edge Functions and Server, not to builds. The value is masked in the Netlify UI and API. Can be specified multiple times.',
       parseDeployEnvVar('--secret-env'),
     )
     .option(
