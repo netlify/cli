@@ -33,7 +33,7 @@ netlify deploy
 - `context` (*string*) - Specify a deploy context for environment variables read during the build ("production", "deploy-preview", "branch-deploy", "dev") or `branch:your-branch` where `your-branch` is the name of a branch (default: dev)
 - `created-via` (*string*) - Specify the source of the deploy (e.g., "cli", "drop")
 - `dir` (*string*) - Specify a folder to deploy
-- `env` (*string*) - Set an environment variable for this deploy only. Available to deployed functions, edge functions and Netlify Server, not to builds. Can be specified multiple times.
+- `env` (*string*) - Set an environment variable for this deploy only. Available to Functions, Edge Functions and Server, not to builds. Can be specified multiple times.
 - `filter` (*string*) - For monorepos, specify the name of the application to run the command in
 - `functions` (*string*) - Specify a functions folder to deploy
 - `json` (*boolean*) - Output deployment data as JSON

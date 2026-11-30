@@ -96,7 +96,7 @@ For detailed configuration options, see the Netlify documentation.`,
     )
     .option(
       '--env <KEY=VALUE>',
-      'Set an environment variable for this deploy only. Available to deployed functions, edge functions and Netlify Server, not to builds. Can be specified multiple times.',
+      'Set an environment variable for this deploy only. Available to deployed Functions, Edge Functions and Server, not to builds. Can be specified multiple times.',
       parseDeployEnvVar('--env'),
     )
     .option(
