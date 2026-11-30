@@ -96,12 +96,12 @@ For detailed configuration options, see the Netlify documentation.`,
     )
     .option(
       '--env <KEY=VALUE>',
-      'Set an environment variable for this deploy only. Applies to deployed functions only. Can be specified multiple times.',
+      'Set an environment variable for this deploy only. Available to deployed functions, edge functions and Netlify Server, not to builds. Can be specified multiple times.',
       parseDeployEnvVar('--env'),
     )
     .option(
       '--secret-env <KEY=VALUE>',
-      'Set a secret environment variable for this deploy only. Applies to deployed functions only. The value is masked in the Netlify UI and API. Can be specified multiple times.',
+      'Set a secret environment variable for this deploy only. Available to deployed functions, edge functions and Netlify Server, not to builds. The value is masked in the Netlify UI and API. Can be specified multiple times.',
       parseDeployEnvVar('--secret-env'),
     )
     .option(
