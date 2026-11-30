@@ -6,7 +6,7 @@ export const createCurlCommand = (program: BaseCommand) =>
   program
     .command('curl')
     .description(
-      `Run curl with access to projects behind Netlify team login protection
+      `Run curl (https://curl.se/) with access to projects behind Netlify team login protection
 Takes the same arguments as curl.`,
     )
     .argument('<args...>', 'arguments passed to curl')
