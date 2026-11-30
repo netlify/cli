@@ -7,7 +7,7 @@ sidebar:
 # `curl`
 
 <!-- AUTO-GENERATED-CONTENT:START (GENERATE_COMMANDS_DOCS) -->
-Run curl with access to projects behind Netlify team login protection
+Run curl (https://curl.se/) with access to projects behind Netlify team login protection
 Takes the same arguments as curl.
 
 **Usage**

@@ -82,7 +82,7 @@ Create a new Netlify project using an AI agent
 
 ### [curl](/commands/curl)
 
-Run curl with access to projects behind Netlify team login protection
+Run curl (https://curl.se/) with access to projects behind Netlify team login protection
 
 ### [database](/commands/database)
 
