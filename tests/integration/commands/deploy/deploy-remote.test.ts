@@ -1,5 +1,6 @@
 import { once } from 'node:events'
-import { writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { chmod, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 
@@ -7,13 +8,15 @@ import type express from 'express'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { WebSocketServer } from 'ws'
 
-import { git, initPushedRepository, isolateGitConfig } from '../../../utils/git.js'
+import { git, initPushedRepository, isolateGitConfig, writeFiles } from '../../../utils/git.js'
 
 import { callCli } from '../../utils/call-cli.js'
 import { getCLIOptions, type MockApi, type Route } from '../../utils/mock-api.js'
 import { withSiteBuilder, type SiteBuilder } from '../../utils/site-builder.js'
 import { normalize } from '../../utils/snapshots.js'
 import { startDeployMockApi } from './deploy-api-routes.js'
+
+const NETLIFY_GIT_URL = 'https://git.netlify.com/test-account/test-site.git'
 
 const siteInfo = {
   id: 'site_id',
@@ -50,6 +53,10 @@ interface Harness {
   mockApi: MockApi
   logServer?: WebSocketServer
   buildRequests: Record<string, unknown>[]
+  /** Bodies of the requests that set up Netlify Git for a project with no repository. */
+  linkRequests: unknown[]
+  /** A local bare repository standing in for the project's Netlify Git repository. */
+  netlifyGit: string
 }
 
 const startFakeDeployLog = async (lines: string[], onSent: () => void) => {
@@ -80,9 +87,22 @@ const setUp = async (
     failWith,
     rejectBuildWith,
     stuck,
-  }: { buildLog?: string[]; failWith?: string; rejectBuildWith?: string; stuck?: boolean } = {},
+  }: {
+    buildLog?: string[]
+    failWith?: string
+    rejectBuildWith?: string
+    stuck?: boolean
+  } = {},
 ): Promise<Harness> => {
-  await isolateGitConfig(join(builder.directory, '..'))
+  const root = join(builder.directory, '..')
+  await isolateGitConfig(root)
+  const netlifyGit = join(root, 'netlify-git.git')
+  await git(root, 'init', '--bare', '--quiet', netlifyGit)
+  await git(root, 'config', '--file', join(root, 'gitconfig'), `url.${netlifyGit}.insteadOf`, NETLIFY_GIT_URL)
+  // Keeps the snapshot object store, which lives in the user's cache directory, out of the real one.
+  for (const name of ['HOME', 'XDG_CACHE_HOME', 'LOCALAPPDATA']) {
+    vi.stubEnv(name, join(root, 'home'))
+  }
   // Keeps the CLI off the real log stream; `startFakeDeployLog` points it at a local one instead.
   vi.stubEnv('NETLIFY_SOCKETEER_URL', 'ws://127.0.0.1:9')
   let deployState = failWith ? 'error' : buildLog || stuck ? 'building' : 'ready'
@@ -93,8 +113,17 @@ const setUp = async (
     }))
 
   const buildRequests: Record<string, unknown>[] = []
+  const linkRequests: unknown[] = []
   const routes: Route[] = [
     { path: 'sites/site_id', response: site },
+    {
+      path: 'sites/site_id',
+      method: 'PATCH',
+      response: (req: express.Request, res: express.Response) => {
+        linkRequests.push(req.body)
+        res.json({ ...site, build_settings: siteInfo.build_settings })
+      },
+    },
     { path: 'sites', method: 'GET', response: [site] },
     { path: 'accounts', response: [{ slug: 'test-account' }] },
     { path: 'accounts/test-account/env', response: [] },
@@ -111,6 +140,21 @@ const setUp = async (
       },
     },
     {
+      path: 'sites/site_id/builds',
+      method: 'GET',
+      // Stands in for the Netlify Git webhook: every pushed commit has a build.
+      response: (_req: express.Request, res: express.Response) => {
+        void git(netlifyGit, 'for-each-ref', '--format=%(objectname)').then((shas) => {
+          const builds = [...new Set(shas.split('\n').filter(Boolean))].map((sha) => ({
+            id: `build_${sha}`,
+            deploy_id: 'deploy_id',
+            sha,
+          }))
+          res.json(builds)
+        })
+      },
+    },
+    {
       path: 'sites/site_id/deploys/deploy_id',
       method: 'GET',
       response: (_req: express.Request, res: express.Response) => {
@@ -120,7 +164,7 @@ const setUp = async (
   ]
   const mockApi = await startDeployMockApi({ routes })
 
-  return { mockApi, logServer, buildRequests }
+  return { mockApi, logServer, buildRequests, linkRequests, netlifyGit }
 }
 
 const setUpForgeProject = async (
@@ -158,6 +202,77 @@ describe('deploy --remote', () => {
     await harness?.mockApi.close()
     harness?.logServer?.close()
   })
+
+  test('deploys a draft by pushing a snapshot to a draft ref and following the resulting build', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder
+        .withContentFile({ path: 'index.html', content: '<h1>Draft</h1>' })
+        .withContentFile({ path: '.gitignore', content: 'dist/\n' })
+        .withContentFile({ path: 'dist/index.html', content: 'built' })
+      await builder.build()
+      harness = await setUp(builder)
+
+      const output = await deployRemoteJson(builder, harness, ['--message', 'Trying a thing'])
+
+      expect(output).toMatchObject({ deploy_id: 'deploy_id', deploy_url: readyDeploy.deploy_ssl_url })
+      expect(output.url).toBeUndefined()
+      expect(await git(harness.netlifyGit, 'for-each-ref', '--format=%(objectname) %(refname)')).toMatch(
+        new RegExp(`^${output.commit_sha} refs/netlify/drafts/[0-9a-f]{16}$`),
+      )
+      expect(await git(harness.netlifyGit, 'ls-tree', '-r', '--name-only', output.commit_sha)).toBe(
+        '.gitignore\nindex.html',
+      )
+      expect(await git(harness.netlifyGit, 'log', '-1', '--format=%s', output.commit_sha)).toBe('Trying a thing')
+      expect(harness.buildRequests).toEqual([])
+    })
+  })
+
+  test('deploys to production by pushing to the production branch and following the resulting build', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder.withContentFile({ path: 'index.html', content: '<h1>Live</h1>' })
+      await builder.build()
+      harness = await setUp(builder)
+
+      const output = await deployRemoteJson(builder, harness, ['--prod'])
+
+      expect(output).toMatchObject({ deploy_id: 'deploy_id', url: readyDeploy.ssl_url })
+      expect(await git(harness.netlifyGit, 'rev-parse', 'refs/heads/main')).toBe(output.commit_sha)
+      expect(harness.buildRequests).toEqual([])
+    })
+  })
+
+  test('checks the production lock before pushing to the production branch', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder.withContentFile({ path: 'index.html', content: '<h1>Live</h1>' })
+      await builder.build()
+      harness = await setUp(builder, { ...siteInfo, published_deploy: { id: 'published', locked: true } })
+
+      await expect(deployRemoteJson(builder, harness, ['--prod'])).rejects.toThrow(/Deployments are "locked"/)
+      expect(await git(harness.netlifyGit, 'for-each-ref')).toBe('')
+    })
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    "never runs git config or hooks planted in the project's .netlify/git",
+    async (t) => {
+      await withSiteBuilder(t, async (builder) => {
+        builder.withContentFile({ path: 'index.html', content: '<h1>Hi</h1>' })
+        await builder.build()
+        harness = await setUp(builder)
+        const marker = join(builder.directory, '..', 'pwned')
+        await writeFiles(builder.directory, {
+          '.netlify/git/HEAD': 'ref: refs/heads/main\n',
+          '.netlify/git/config': `[core]\n\tbare = true\n\tfsmonitor = "touch ${marker}"\n`,
+          '.netlify/git/hooks/pre-push': `#!/bin/sh\ntouch ${marker}\n`,
+        })
+        await chmod(join(builder.directory, '.netlify/git/hooks/pre-push'), 0o755)
+
+        await deployRemoteJson(builder, harness)
+
+        expect(existsSync(marker)).toBe(false)
+      })
+    },
+  )
 
   test('builds the pushed commit of a project on a third-party git host', async (t) => {
     await withSiteBuilder(t, async (builder) => {
@@ -323,19 +438,6 @@ describe('deploy --remote', () => {
     })
   })
 
-  test('fails as not supported yet for a project on Netlify Git', async (t) => {
-    await withSiteBuilder(t, async (builder) => {
-      builder.withContentFile({ path: 'index.html', content: '<h1>Hi</h1>' })
-      await builder.build()
-      harness = await setUp(builder)
-
-      await expect(deployRemoteJson(builder, harness)).rejects.toThrow(
-        /aren't supported yet for projects on Netlify Git/,
-      )
-      expect(harness.buildRequests).toEqual([])
-    })
-  })
-
   test('fails without creating a project when no project is linked', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder.withContentFile({ path: 'index.html', content: '<h1>Hi</h1>' })
@@ -354,14 +456,18 @@ describe('deploy --remote', () => {
     })
   })
 
-  test('fails with guidance when the project has no repository to build from', async (t) => {
+  test('sets up Netlify Git for a project with no repository, then deploys a snapshot of the directory', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder.withContentFile({ path: 'index.html', content: '<h1>Hi</h1>' })
       await builder.build()
       harness = await setUp(builder, { ...siteInfo, build_settings: { repo_url: '' } })
 
-      await expect(deployRemoteJson(builder, harness)).rejects.toThrow(/isn't connected to a git repository/)
-      expect(harness.buildRequests).toEqual([])
+      const output = await deployRemoteJson(builder, harness)
+
+      expect(harness.linkRequests).toEqual([{ repo: { provider: 'netlify-git' } }])
+      expect(output.deploy_id).toBe('deploy_id')
+      const [ref] = (await git(harness.netlifyGit, 'for-each-ref', '--format=%(refname)')).split('\n')
+      expect(ref).toMatch(/^refs\/netlify\/drafts\//)
     })
   })
 
