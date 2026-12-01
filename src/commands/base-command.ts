@@ -40,7 +40,7 @@ import { handleOptionError, isOptionError } from '../utils/command-error-handler
 import { EXIT_CODES } from '../utils/exit-codes.js'
 import type { FeatureFlags } from '../utils/feature-flags.js'
 import { getFrameworksAPIPaths } from '../utils/frameworks-api.js'
-import { getSiteByName } from '../utils/get-site.js'
+import { getSiteByName, getSiteWithFeatureFlags } from '../utils/get-site.js'
 import { showAgentSkillsRefreshNotice, startAgentSkillsRefresh } from '../utils/init/agent-skills-refresh.js'
 import { getLocalApiTestOpts } from '../utils/local-api-test-opts.js'
 import { buildAuthorizeUrl } from '../utils/login-url.js'
@@ -769,7 +769,10 @@ export default class BaseCommand extends Command {
       if (result == null) {
         return logAndThrowError(`Project with name "${flags.site}" not found`)
       }
-      siteData = result
+      siteData = await getSiteWithFeatureFlags(api, result)
+      // @netlify/config only got the name, so its site is just `{ id: name }`.
+      cachedConfig.siteInfo = siteData
+      actionCommand.featureFlags = siteData.feature_flags ?? actionCommand.featureFlags
     }
 
     if (siteData.id) {
