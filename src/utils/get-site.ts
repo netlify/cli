@@ -23,15 +23,16 @@ export const getSiteByName = async (api: NetlifyAPI, siteName: string): Promise<
   }
 }
 
-// Sites from `listSites` don't come with feature flags, so we fetch the site
-// again with the ones the CLI reads. Without flags is better than failing.
-export const getSiteWithFeatureFlags = async (api: NetlifyAPI, site: SiteInfo): Promise<SiteInfo> => {
+// Fetches the site with the feature flags the CLI reads, which `listSites` doesn't
+// return. Callers fall back to what they have when it fails: without flags is
+// better than failing.
+export const getSiteWithFeatureFlags = async (api: NetlifyAPI, siteId: string): Promise<SiteInfo | undefined> => {
   try {
     // `feature_flags` isn't in the API types yet.
-    const params = { siteId: site.id, feature_flags: 'cli' }
+    const params = { siteId, feature_flags: 'cli' }
 
     return (await api.getSite(params)) as SiteInfo
   } catch {
-    return site
+    return undefined
   }
 }

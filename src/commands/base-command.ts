@@ -729,13 +729,11 @@ export default class BaseCommand extends Command {
 
     const needsFeatureFlagsToResolveConfig = COMMANDS_WITH_FEATURE_FLAGS.has(actionCommand.name())
     if (api.accessToken && !flags.offline && needsFeatureFlagsToResolveConfig && actionCommand.siteId) {
-      try {
-        // FIXME(serhalp): Remove `any` and fix errors. API types exist now.
-        const site = await (api as any).getSite({ siteId: actionCommand.siteId, feature_flags: 'cli' })
-        actionCommand.featureFlags = site.feature_flags
+      // When the site isn't found, the user may have passed a site name rather than an ID.
+      const site = await getSiteWithFeatureFlags(api, actionCommand.siteId)
+      if (site) {
+        actionCommand.featureFlags = site.feature_flags ?? {}
         actionCommand.accountId = site.account_id
-      } catch {
-        // if the site is not found, that could mean that the user passed a site name, not an ID
       }
     }
 
@@ -769,10 +767,9 @@ export default class BaseCommand extends Command {
       if (result == null) {
         return logAndThrowError(`Project with name "${flags.site}" not found`)
       }
-      siteData = await getSiteWithFeatureFlags(api, result)
+      siteData = (await getSiteWithFeatureFlags(api, result.id)) ?? result
       // @netlify/config only got the name, so its site is just `{ id: name }`.
       cachedConfig.siteInfo = siteData
-      actionCommand.featureFlags = siteData.feature_flags ?? actionCommand.featureFlags
     }
 
     if (siteData.id) {
