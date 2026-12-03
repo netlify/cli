@@ -117,6 +117,14 @@ const getGlobalProxyAgents = (httpProxy: string, certificate: Buffer | undefined
   const noProxy = getNoProxy()
   const tlsOptions = certificate ? { ca: certificate } : undefined
 
+  // For requests with `agent: false`, Node.js creates a new instance of `https.globalAgent`'s class without
+  // arguments, so the configured proxy settings can't be constructor parameters
+  class HttpsGlobalAgent extends HttpsProxyAgentWithNoProxy {
+    constructor() {
+      super(httpProxy, noProxy, certificate)
+    }
+  }
+
   return {
     dispatcher: new EnvHttpProxyAgent({
       httpProxy,
@@ -125,7 +133,7 @@ const getGlobalProxyAgents = (httpProxy: string, certificate: Buffer | undefined
       requestTls: tlsOptions,
       proxyTls: tlsOptions,
     }),
-    httpsGlobalAgent: new HttpsProxyAgentWithNoProxy(httpProxy, noProxy, certificate),
+    httpsGlobalAgent: new HttpsGlobalAgent(),
   }
 }
 

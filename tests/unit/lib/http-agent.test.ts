@@ -234,4 +234,43 @@ describe('global proxy support', () => {
     expect(serverNames).toEqual(['dev.netlify-cli-test.invalid'])
     expect(proxy.proxiedRequests).toEqual([])
   })
+
+  describe('https requests with agent: false', () => {
+    const request = (options: https.RequestOptions) =>
+      new Promise<void>((resolve) => {
+        https
+          .get({ ...options, agent: false }, () => {
+            resolve()
+          })
+          .on('error', () => {
+            resolve()
+          })
+      })
+
+    test('are sent through the proxy', async () => {
+      await getAgent({ httpProxy: proxy.httpProxy, certificateFile: undefined })
+
+      await request({ host: 'netlify-cli-test.invalid', path: '/path' })
+
+      expect(proxy.proxiedRequests).toEqual(['netlify-cli-test.invalid:443'])
+    })
+
+    test('bypass the proxy for the local machine', async () => {
+      const serverNames: string[] = []
+      const tlsServer = tls.createServer({
+        SNICallback: (serverName, callback) => {
+          serverNames.push(serverName)
+          callback(new Error('test server'))
+        },
+      })
+      const port = await listen(tlsServer)
+      await getAgent({ httpProxy: proxy.httpProxy, certificateFile: undefined })
+
+      await request({ host: 'localhost', port, servername: 'dev.netlify-cli-test.invalid' })
+      await close(tlsServer)
+
+      expect(serverNames).toEqual(['dev.netlify-cli-test.invalid'])
+      expect(proxy.proxiedRequests).toEqual([])
+    })
+  })
 })
