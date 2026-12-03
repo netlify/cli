@@ -32,6 +32,7 @@ import type { File } from './file.js'
 import type { DeployEvent, StatusCallback } from './status-cb.js'
 import type { DeployConfig } from './types.js'
 import type { DeployEnvironmentVariable } from '../env/deploy-env-vars.js'
+import type { FeatureFlags } from '../feature-flags.js'
 import { temporaryDirectory } from '../temporary-file.js'
 
 export type { DeployEvent }
@@ -59,6 +60,7 @@ export interface DeploySiteOptions {
   deployTimeout?: number
   draft?: boolean
   environment?: DeployEnvironmentVariable[]
+  featureFlags?: FeatureFlags | undefined
   filter: (filename: string) => boolean
   fnDir?: string[]
   functionsConfig?: FunctionsConfig | undefined
@@ -89,6 +91,7 @@ export const deploySite = async (
     deployTimeout = DEFAULT_DEPLOY_TIMEOUT,
     draft = false,
     environment,
+    featureFlags,
     filter,
     fnDir = [],
     functionsConfig,
@@ -133,6 +136,7 @@ export const deploySite = async (
       statusCb,
     }),
     hashFns(command, fnDir, {
+      featureFlags,
       functionsConfig,
       tmpDir,
       concurrentHash,
