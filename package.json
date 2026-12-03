@@ -57,7 +57,7 @@
     "@netlify/ai": "^1.0.2",
     "@netlify/api": "^15.1.6",
     "@netlify/blobs": "^11.1.9",
-    "@netlify/build": "^37.8.0",
+    "@netlify/build": "^37.9.0",
     "@netlify/build-info": "^11.3.1",
     "@netlify/config": "^25.6.2",
     "@netlify/dev": "^5.1.16",
