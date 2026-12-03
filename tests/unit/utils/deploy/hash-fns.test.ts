@@ -276,6 +276,16 @@ const hashWithServerManifest = async (builder: { directory: string }, manifestSe
   return await hashWithServer(builder, { serverManifestPath })
 }
 
+test('Sends the generator from the server manifest', async (t) => {
+  await withSiteBuilder(t, async (builder) => {
+    await builder.withNetlifyToml({ config: {} }).build()
+
+    const { server } = await hashWithServerManifest(builder, { generator: '@astrojs/netlify@8.3.0' })
+
+    expect(serverFields(server)).toStrictEqual({ generator: '@astrojs/netlify@8.3.0' })
+  })
+})
+
 test('Sends the scale from the server manifest', async (t) => {
   await withSiteBuilder(t, async (builder) => {
     await builder.withNetlifyToml({ config: {} }).build()
@@ -335,6 +345,17 @@ test('Bundles the Netlify Server with the server block of the Netlify configurat
     expect(routes?.[0]).toHaveProperty('expression')
     expect(routes?.[1]).toStrictEqual({ pattern: '/health', literal: '/health', prefer_static: true })
     expect(excludedRoutes).toStrictEqual([{ pattern: '/api/internal', literal: '/api/internal' }])
+  })
+})
+
+test('Sends the generator from the server block when bundling the Netlify Server', async (t) => {
+  await withSiteBuilder(t, async (builder) => {
+    await builder.withNetlifyToml({ config: {} }).build()
+    await withServerEntry(builder)
+
+    const { server } = await hashWithServer(builder, { serverConfig: { generator: 'my-framework@1.0.0' } })
+
+    expect(serverFields(server)).toMatchObject({ generator: 'my-framework@1.0.0' })
   })
 })
 

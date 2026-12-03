@@ -28,6 +28,7 @@ const MANIFEST_FILE_TTL = 12e4
 // The deploy API's `server` object.
 interface ServerPayload {
   sha: string
+  generator?: ServerResult['generator']
   region?: string
   instance_size?: ServerResult['instanceSize']
   routes?: ServerResult['routes']
@@ -369,9 +370,10 @@ const hashServer = async (
     manifestCollectorCtor(servers, serverShaMap, { statusCb }),
   ])
 
-  const { excludedRoutes, instanceSize, region, routes, runtimeVersion, scale } = serverBundle
+  const { excludedRoutes, generator, instanceSize, region, routes, runtimeVersion, scale } = serverBundle
   const server: ServerPayload = {
     sha: Object.values(servers)[0],
+    ...(generator === undefined ? {} : { generator }),
     ...(region === undefined ? {} : { region }),
     ...(instanceSize === undefined ? {} : { instance_size: instanceSize }),
     ...(routes === undefined ? {} : { routes }),
