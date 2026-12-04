@@ -51,6 +51,21 @@ export const isSameRepository = (a: string, b: string): boolean => {
   return keyA !== undefined && keyA === getRepositoryKey(b)
 }
 
+// Passed through git's environment-based config (`GIT_CONFIG_COUNT` and `GIT_CONFIG_KEY_<n>`/`VALUE_<n>`
+// pairs, git 2.31+) rather than `-c` so the token never appears in process arguments, and scoped to the
+// Netlify Git host so other remotes never receive it. Setting the count also ignores any
+// `GIT_CONFIG_*` entries from the user's own environment.
+// https://git-scm.com/docs/git#Documentation/git.txt-GITCONFIGCOUNT
+// https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpextraHeader
+// `GIT_TERMINAL_PROMPT=0` makes git fail on bad credentials instead of prompting for them.
+// https://git-scm.com/docs/git#Documentation/git.txt-GITTERMINALPROMPT
+export const getNetlifyGitAuthEnv = (token: string): Record<string, string> => ({
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: `http.https://${getNetlifyGitHost()}/.extraHeader`,
+  GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
+  GIT_TERMINAL_PROMPT: '0',
+})
+
 // What the backend names the branch of a repository it creates.
 export const DEFAULT_PRODUCTION_BRANCH = 'main'
 
