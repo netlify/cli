@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
-import { isNetlifyGitUrl, isSameRepository } from '../../../src/utils/netlify-git.js'
+import { getNetlifyGitRepoUrl, isNetlifyGitUrl, isSameRepository } from '../../../src/utils/netlify-git.js'
 
 describe('isNetlifyGitUrl', () => {
   test.each([
@@ -28,4 +28,23 @@ describe('isSameRepository', () => {
   ])('%s and %s → %s', (a, b, expected) => {
     expect(isSameRepository(a, b)).toBe(expected)
   })
+})
+
+test('getNetlifyGitRepoUrl addresses the repository by team and project', () => {
+  expect(getNetlifyGitRepoUrl({ accountSlug: 'team', siteName: 'site' })).toBe('https://git.netlify.com/team/site.git')
+})
+
+test('uses NETLIFY_GIT_HOST for repository URLs and recognition', () => {
+  vi.stubEnv('NETLIFY_GIT_HOST', 'git.staging.example')
+  vi.stubEnv('NETLIFY_GIT_SERVICE_HOST', 'hgit.services-stag.nsvcs.net')
+  try {
+    expect(getNetlifyGitRepoUrl({ accountSlug: 'team', siteName: 'site' })).toBe(
+      'https://git.staging.example/team/site.git',
+    )
+    expect(isNetlifyGitUrl('https://git.staging.example/team/site.git')).toBe(true)
+    expect(isNetlifyGitUrl('https://hgit.services-stag.nsvcs.net/team/site.git')).toBe(true)
+    expect(isNetlifyGitUrl('https://hgit.services-prod.nsvcs.net/team/site.git')).toBe(false)
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
