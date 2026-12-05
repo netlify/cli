@@ -35,6 +35,7 @@ interface ServerPayload {
   excluded_routes?: ServerResult['excludedRoutes']
   runtime_version?: ServerResult['runtimeVersion']
   scale?: ServerResult['scale']
+  sticky_sessions?: ServerResult['stickySessions']
 }
 
 type HashedFunctionFile = FunctionUploadFile & { hash: string; relname: string }
@@ -370,16 +371,16 @@ const hashServer = async (
     manifestCollectorCtor(servers, serverShaMap, { statusCb }),
   ])
 
-  const { excludedRoutes, generator, instanceSize, region, routes, runtimeVersion, scale } = serverBundle
   const server: ServerPayload = {
     sha: Object.values(servers)[0],
-    ...(generator === undefined ? {} : { generator }),
-    ...(region === undefined ? {} : { region }),
-    ...(instanceSize === undefined ? {} : { instance_size: instanceSize }),
-    ...(routes === undefined ? {} : { routes }),
-    ...(excludedRoutes === undefined ? {} : { excluded_routes: excludedRoutes }),
-    ...(runtimeVersion === undefined ? {} : { runtime_version: runtimeVersion }),
-    ...(scale === undefined ? {} : { scale }),
+    generator: serverBundle.generator,
+    region: serverBundle.region,
+    instance_size: serverBundle.instanceSize,
+    routes: serverBundle.routes,
+    excluded_routes: serverBundle.excludedRoutes,
+    runtime_version: serverBundle.runtimeVersion,
+    scale: serverBundle.scale,
+    sticky_sessions: serverBundle.stickySessions,
   }
 
   return { server, serverShaMap }
