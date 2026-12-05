@@ -6,5 +6,5 @@
     "resolveJsonModule": true,
     "typeRoots": ["node_modules/@types", "types"]
   },
-  "exclude": ["**/__fixtures__/**", "dist/", "functions-templates/", "site/"]
+  "exclude": ["**/__fixtures__/**", "dist/", "dist-modular/", "functions-templates/", "site/"]
 }

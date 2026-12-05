@@ -21,4 +21,13 @@ const getPackageJson = async (): Promise<Package> => {
   return packageJson
 }
 
+/** Tells whether this is the modular CLI, where we ship each command in its own package. */
+export const isModularCLI = (pkg: Package) => pkg.name === '@netlify/cli-core'
+
+/**
+ * Returns the name that we report to our API and to telemetry. We report the
+ * modular CLI as `netlify-cli` too, so we keep seeing one product in analytics.
+ */
+export const getReportedName = (pkg: Package) => (isModularCLI(pkg) ? 'netlify-cli' : pkg.name)
+
 export default getPackageJson

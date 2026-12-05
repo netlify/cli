@@ -1,4 +1,7 @@
+import type { Package } from 'normalize-package-data'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { getReportedName, isModularCLI } from '../../../src/utils/get-cli-package-json.js'
 
 vi.mock('fs/promises', async (importActual: () => Promise<typeof import('fs/promises')>) => {
   const fs = await importActual()
@@ -41,5 +44,20 @@ describe('getCLIPackageJson', () => {
     expect(packageJson.name).toBe('netlify-cli')
 
     expect(readFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('the modular CLI', () => {
+  const fullCLI = { name: 'netlify-cli', version: '1.0.0' } as Package
+  const modularCLI = { name: '@netlify/cli-core', version: '1.0.0' } as Package
+
+  test('should report under the name of the full CLI', () => {
+    expect(getReportedName(fullCLI)).toBe('netlify-cli')
+    expect(getReportedName(modularCLI)).toBe('netlify-cli')
+  })
+
+  test('should be told apart from the full CLI', () => {
+    expect(isModularCLI(fullCLI)).toBe(false)
+    expect(isModularCLI(modularCLI)).toBe(true)
   })
 })
