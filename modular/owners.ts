@@ -204,16 +204,6 @@ export const assignOwners = ({ modules, config }: { modules: Map<string, ParsedM
     )
   }
 
-  // We give a file loaded by path the same owner as the file that loads it.
-  for (const [loader, targets] of pathLoadedTargets) {
-    const loaderOwner = owners.get(loader)
-    for (const target of targets) {
-      if (loaderOwner !== undefined && owners.get(target) !== CORE) {
-        owners.set(target, loaderOwner)
-      }
-    }
-  }
-
   const unowned = files.filter((file) => !owners.has(file) && !getModule(file).isEmpty && !config.ignore.includes(file))
   if (unowned.length !== 0) {
     throw new PlanError('No package owns these files. Add them to `pathLoaded` or `ignore` in the config.', unowned)

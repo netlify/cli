@@ -125,5 +125,8 @@ set up as its trusted publisher.
 - In `tests/unit/modular/` we test the rules of the split.
 - In `tests/unit/lib/modular/` we test how we find, install and check a command package, and the install lock.
 - In `e2e/modular.e2e.ts` we publish the packages to a local registry and install them the ways a user would.
-- In the `Modular Integration Tests` workflow we run the integration suite against the modular CLI. To do that
-  locally, point `NETLIFY_CLI_TEST_BIN` at the `bin/run.js` of an installed `@netlify/cli-core`.
+- In the `Modular Integration Tests` workflow we run the integration suite against the modular CLI. We install the
+  tarballs into the checkout for that, so we test the modular CLI with the dependencies from our lockfile, like we
+  test the full CLI in the other jobs. To do that locally, run
+  `npm install --no-save dist-modular/tarballs/*.tgz` and point `NETLIFY_CLI_TEST_BIN` at
+  `node_modules/@netlify/cli-core/bin/run.js`.

@@ -9,11 +9,11 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
-import type { Manifest } from '../src/lib/modular/contract.js'
+import { COMMAND_PACKAGE_PREFIX, CORE_PACKAGE, MANIFEST_FILE, type Manifest } from '../src/lib/modular/contract.js'
 
 import config, { type BuildManifest } from './config.js'
 import { CORE } from './owners.js'
-import { createPlan, type PackagePlan } from './plan.js'
+import { createPlan } from './plan.js'
 
 interface RootPackage {
   version: string
@@ -60,7 +60,7 @@ const getReadme = (name: string, isCore: boolean) =>
     ? `# ${name}
 
 This is the core of the modular [Netlify CLI](https://github.com/netlify/cli). It has the \`netlify\` binary, login,
-and project linking. We ship every other command in its own \`${config.commandPackagePrefix}<name>\` package, and
+and project linking. We ship every other command in its own \`${COMMAND_PACKAGE_PREFIX}<name>\` package, and
 we install it the first time you run that command.
 
 Most people should install [\`netlify-cli\`](https://www.npmjs.com/package/netlify-cli) instead. It has every
@@ -69,7 +69,7 @@ command built in.
     : `# ${name}
 
 This is one command of the modular [Netlify CLI](https://github.com/netlify/cli). It only works together with the
-same version of [\`${config.corePackage}\`](https://www.npmjs.com/package/${config.corePackage}). You don't need to
+same version of [\`${CORE_PACKAGE}\`](https://www.npmjs.com/package/${CORE_PACKAGE}). You don't need to
 install it yourself, because we do that the first time you run the command.
 `
 
@@ -106,7 +106,8 @@ await rm(outDir, { recursive: true, force: true })
 await mkdir(tarballDir, { recursive: true })
 
 /** Writes one package to disk and returns its directory. */
-const writePackage = async (owner: string, entry: PackagePlan, extraFiles: Record<string, string> = {}) => {
+const writePackage = async (owner: string, extraFiles: Record<string, string> = {}) => {
+  const entry = getPackage(owner)
   const isCore = owner === CORE
   const packageDir = path.join(outDir, 'packages', entry.name.split('/')[1])
   const packageFiles = ['dist', ...Object.keys(extraFiles)]
@@ -143,14 +144,14 @@ const writePackage = async (owner: string, entry: PackagePlan, extraFiles: Recor
       }
     : {
         name: entry.name,
-        description: `The \`${owner}\` command of the modular Netlify CLI. Use it through ${config.corePackage}.`,
+        description: `The \`${owner}\` command of the modular Netlify CLI. Use it through ${CORE_PACKAGE}.`,
         ...basePackageJSON,
         files: packageFiles,
         dependencies,
         // We make the peer optional. Otherwise npm would add a second copy of
         // core when we install this package on first use.
-        peerDependencies: { [config.corePackage]: rootPackage.version },
-        peerDependenciesMeta: { [config.corePackage]: { optional: true } },
+        peerDependencies: { [CORE_PACKAGE]: rootPackage.version },
+        peerDependenciesMeta: { [CORE_PACKAGE]: { optional: true } },
       }
 
   for (const [file, text] of Object.entries(extraFiles)) {
@@ -164,43 +165,32 @@ const writePackage = async (owner: string, entry: PackagePlan, extraFiles: Recor
 }
 
 const manifest: BuildManifest = { version: rootPackage.version, packages: {} }
-const describe = async (entry: PackagePlan, packageDir: string) => {
-  manifest.packages[entry.name] = {
-    ...(await pack(packageDir)),
-    directory: path.relative(outDir, packageDir).split(path.sep).join('/'),
-    files: entry.files.size,
-    dependencies: Object.keys(entry.dependencies),
-    commandPackages: entry.commands.map((command) => getPackage(command).name),
-  }
+
+/** Writes one package, packs it, and adds the tarball to the manifest. */
+const buildPackage = async (owner: string, extraFiles?: Record<string, string>) => {
+  manifest.packages[getPackage(owner).name] = await pack(await writePackage(owner, extraFiles))
 }
 
 const commandOwners = [...packages.keys()].filter((owner) => owner !== CORE).sort()
 for (const owner of commandOwners) {
-  const entry = getPackage(owner)
-  await describe(entry, await writePackage(owner, entry))
+  await buildPackage(owner)
 }
 
 // We put the integrity of every command tarball in core, so we can check later
 // what we install. That is why we pack the commands first.
-const commandIntegrity = Object.fromEntries(
-  commandOwners.map((owner) => {
-    const { name } = getPackage(owner)
-
-    return [name, { integrity: manifest.packages[name].integrity }]
-  }),
+const commandManifest: Manifest = Object.fromEntries(
+  Object.entries(manifest.packages).map(([name, { integrity }]) => [name, integrity]),
 )
-const commandManifest: Manifest = { version: rootPackage.version, packages: commandIntegrity }
-const coreFiles = { [config.commandManifest]: `${JSON.stringify(commandManifest, null, 2)}\n` }
-const corePackage = getPackage(CORE)
-await describe(corePackage, await writePackage(CORE, corePackage, coreFiles))
+await buildPackage(CORE, { [MANIFEST_FILE]: `${JSON.stringify(commandManifest, null, 2)}\n` })
 
 await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 
 console.log(`Wrote ${String(packages.size)} packages to ${config.outDir}/\n`)
-for (const [name, entry] of Object.entries(manifest.packages)) {
-  const needs = entry.commandPackages.length === 0 ? '' : `, needs ${entry.commandPackages.join(', ')}`
+for (const owner of [...commandOwners, CORE]) {
+  const { name, files, dependencies, commands } = getPackage(owner)
+  const needs = commands.length === 0 ? '' : `, needs ${commands.join(', ')}`
   console.log(
-    `  ${name.padEnd(36)} ${String(entry.files).padStart(3)} files, ${String(entry.dependencies.length).padStart(2)} dependencies${needs}`,
+    `  ${name.padEnd(36)} ${String(files.size).padStart(3)} files, ${String(Object.keys(dependencies).length).padStart(2)} dependencies${needs}`,
   )
 }
 

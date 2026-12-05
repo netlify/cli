@@ -12,7 +12,6 @@ type LockOptions = {
   /** Called once, the first time we find the lock taken. */
   onWait?: () => void
   timeout?: number
-  staleAfter?: number
 }
 
 const hasCode = (error: unknown, code: string) => error instanceof Error && 'code' in error && error.code === code
@@ -31,28 +30,33 @@ const getLockAge = async (lockPath: string): Promise<number | null> => {
   }
 }
 
+/** Tries to take the lock, and tells whether we got it. */
+const tryLock = async (lockPath: string) => {
+  try {
+    await mkdir(lockPath)
+
+    return true
+  } catch (error) {
+    if (hasCode(error, 'EEXIST')) {
+      return false
+    }
+    throw error
+  }
+}
+
 /**
  * Runs a function while holding a lock that other processes respect. The lock
  * is a directory, because creating one either succeeds or fails as a whole.
  */
 export const withLock = async <T>(lockPath: string, run: () => Promise<T>, options: LockOptions = {}): Promise<T> => {
-  const { onWait, timeout = DEFAULT_TIMEOUT, staleAfter = STALE_AFTER } = options
+  const { onWait, timeout = DEFAULT_TIMEOUT } = options
   const deadline = Date.now() + timeout
   let hasWaited = false
 
-  for (;;) {
-    try {
-      await mkdir(lockPath)
-      break
-    } catch (error) {
-      if (!hasCode(error, 'EEXIST')) {
-        throw error
-      }
-    }
-
+  while (!(await tryLock(lockPath))) {
     // A holder that stopped touching the lock has died, so we take the lock over.
     const age = await getLockAge(lockPath)
-    if (age !== null && age > staleAfter) {
+    if (age !== null && age > STALE_AFTER) {
       await rm(lockPath, { force: true, recursive: true })
       continue
     }

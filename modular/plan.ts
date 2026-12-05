@@ -4,6 +4,8 @@
 // unit tests can run it on small made-up trees.
 import path from 'node:path'
 
+import { COMMAND_PACKAGE_PREFIX, CORE_PACKAGE } from '../src/lib/modular/contract.js'
+
 import type { PlanConfig } from './config.js'
 import { parseModule, type ParsedModule } from './imports.js'
 import { CORE, assignOwners, type KeptOutFile } from './owners.js'
@@ -42,8 +44,7 @@ interface Edit {
   text: string
 }
 
-const getPackageName = (config: PlanConfig, owner: string) =>
-  owner === CORE ? config.corePackage : `${config.commandPackagePrefix}${owner}`
+const getPackageName = (owner: string) => (owner === CORE ? CORE_PACKAGE : `${COMMAND_PACKAGE_PREFIX}${owner}`)
 
 /**
  * Returns the text of a file with the imports that point into another package
@@ -81,7 +82,7 @@ const rewriteImports = ({
       continue
     }
 
-    const targetPackage = getPackageName(config, targetOwner)
+    const targetPackage = getPackageName(targetOwner)
 
     // Core can't depend on a command package, so there we load the module
     // through our loader. We install the package then if it is missing.
@@ -133,13 +134,14 @@ export const createPlan = ({
   const { owners, keptOut } = assignOwners({ modules, config })
 
   const drafts = new Map<string, PackageDraft>()
-  for (const [file, owner] of [...owners].sort(([a], [b]) => a.localeCompare(b))) {
-    const parsed = modules.get(file)
-    if (parsed === undefined) {
-      throw new PlanError(`We have no source for ${file}.`)
+  for (const [file, parsed] of [...modules].sort(([a], [b]) => a.localeCompare(b))) {
+    const owner = owners.get(file)
+    // We don't ship a file that has no owner.
+    if (owner === undefined) {
+      continue
     }
     const draft = drafts.get(owner) ?? {
-      name: getPackageName(config, owner),
+      name: getPackageName(owner),
       files: new Map<string, string>(),
       dependencyNames: new Set<string>(),
       commands: new Map<string, string[]>(),

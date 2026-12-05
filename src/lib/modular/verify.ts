@@ -33,12 +33,11 @@ export const verifyInstalledPackages = async (prefix: string, manifest: Manifest
 
   for (const [path, entry] of Object.entries(packages)) {
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
-    const expected = manifest.packages[name]
-    if (!expected) {
+    if (!Object.hasOwn(manifest, name)) {
       continue
     }
 
-    if (entry.version !== version || entry.integrity !== expected.integrity) {
+    if (entry.version !== version || entry.integrity !== manifest[name]) {
       throw new IntegrityError(
         `${name}@${entry.version ?? 'unknown'} does not match the package that was published with this version of the CLI.`,
       )

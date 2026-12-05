@@ -18,17 +18,18 @@ import { CORE_PACKAGE } from './contract.js'
  */
 export const findNextTo = (coreDirectory: string, packageName: string) => {
   let directory = realpathSync(coreDirectory)
+  let parent = dirname(directory)
 
-  for (;;) {
-    const parent = dirname(directory)
-    if (parent === directory) {
-      return null
-    }
+  // The root of the disk is its own parent, and that is where we stop.
+  while (parent !== directory) {
     if (basename(parent) === 'node_modules' && existsSync(join(parent, packageName, 'package.json'))) {
       return join(parent, packageName)
     }
     directory = parent
+    parent = dirname(directory)
   }
+
+  return null
 }
 
 /** Tells whether a package in this directory would import the core that is running. */
@@ -77,7 +78,7 @@ export const getPackageDirectory = (installDirectory: string, packageName: strin
 
 /** Returns the file that we write once we have installed a command package and checked it. */
 export const getMarkerPath = (installDirectory: string, packageName: string) =>
-  join(installDirectory, 'installed', `${packageName.replace('/', '+')}.json`)
+  join(installDirectory, 'installed', packageName.replace('/', '+'))
 
 /** Tells whether we finished installing a command package and checked it. */
 export const isInstalled = (installDirectory: string, packageName: string) =>

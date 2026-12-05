@@ -14,11 +14,8 @@ const FUNCTIONS = '@netlify/cli-functions'
 const DEV = '@netlify/cli-dev'
 
 const manifest = {
-  version: VERSION,
-  packages: {
-    [FUNCTIONS]: { integrity: 'sha512-functions' },
-    [DEV]: { integrity: 'sha512-dev' },
-  },
+  [FUNCTIONS]: 'sha512-functions',
+  [DEV]: 'sha512-dev',
 }
 
 type Locked = Record<string, { version: string; integrity: string }>

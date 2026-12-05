@@ -102,7 +102,7 @@ export const installCommandPackage = async ({
   onWait,
   npmInstall = runNpmInstall,
 }: InstallOptions) => {
-  if (!manifest.packages[packageName]) {
+  if (!Object.hasOwn(manifest, packageName)) {
     throw new Error(`${packageName} is not a command package of this version of the CLI.`)
   }
 
@@ -123,20 +123,20 @@ export const installCommandPackage = async ({
       let verified: string[]
       try {
         verified = await verifyInstalledPackages(prefix, manifest, version)
+        if (!verified.includes(packageName)) {
+          throw new IntegrityError(`npm did not install ${packageName}.`)
+        }
       } catch (error) {
         // We leave nothing behind that a later run could load without a check.
         await rm(prefix, { force: true, recursive: true })
         await rm(join(installDirectory, 'installed'), { force: true, recursive: true })
         throw error
       }
-      if (!verified.includes(packageName)) {
-        throw new IntegrityError(`npm did not install ${packageName}.`)
-      }
 
       for (const name of verified) {
         const marker = getMarkerPath(installDirectory, name)
         await mkdir(dirname(marker), { recursive: true })
-        await writeFile(marker, JSON.stringify({ version, integrity: manifest.packages[name]?.integrity }))
+        await writeFile(marker, '')
       }
     },
     { onWait },

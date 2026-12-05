@@ -7,7 +7,6 @@ import ts from 'typescript'
 const builtins = new Set(builtinModules)
 
 export interface ImportEntry {
-  specifier: string
   /** The file a relative import points at. */
   target: string | null
   /** The npm package a bare import names. */
@@ -48,7 +47,6 @@ export const parseModule = (file: string, text: string): ParsedModule => {
     const isRelative = specifier.startsWith('.')
 
     imports.push({
-      specifier,
       target: isRelative ? path.posix.join(path.posix.dirname(file), specifier) : null,
       dependency: isRelative ? null : getDependencyName(specifier),
       isDynamic: dynamicCall !== undefined,

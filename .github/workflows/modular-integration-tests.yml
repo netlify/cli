@@ -96,11 +96,13 @@ jobs:
       - name: Build modular packages
         run: npm run build:modular
 
+      # We install the packages into this checkout. That way we test the modular
+      # CLI with the dependencies from our lockfile, like we test the full CLI
+      # in the other jobs.
       - name: Install the modular CLI with every command
         run: |
-          mkdir -p "$RUNNER_TEMP/modular-cli"
-          npm install --prefix "$RUNNER_TEMP/modular-cli" --no-audit --no-fund dist-modular/tarballs/*.tgz
-          echo "NETLIFY_CLI_TEST_BIN=$RUNNER_TEMP/modular-cli/node_modules/@netlify/cli-core/bin/run.js" >> "$GITHUB_ENV"
+          npm install --no-save --no-audit --no-fund dist-modular/tarballs/*.tgz
+          echo "NETLIFY_CLI_TEST_BIN=$GITHUB_WORKSPACE/node_modules/@netlify/cli-core/bin/run.js" >> "$GITHUB_ENV"
 
       - name: Prepare tests
         run: npm run test:init

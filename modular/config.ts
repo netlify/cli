@@ -1,11 +1,8 @@
 // Settings for `modular/build.ts`, which cuts the compiled CLI into the modular
 // packages. All paths are relative to the repository root.
-import { COMMAND_PACKAGE_PREFIX, CORE_PACKAGE, MANIFEST_FILE } from '../src/lib/modular/contract.js'
 
 /** The settings that `createPlan` reads. We explain each one where we set it below. */
 export interface PlanConfig {
-  corePackage: string
-  commandPackagePrefix: string
   loader: string
   core: { roots: string[]; allowedDependencies: string[] }
   pathLoaded: Record<string, string[]>
@@ -16,38 +13,21 @@ export interface PlanConfig {
 
 export interface Config extends PlanConfig {
   outDir: string
-  commandManifest: string
   assets: { directory: string; usedBy: string }[]
 }
 
 /** What `build.ts` writes to `manifest.json` for `publish.ts` to read. */
 export interface BuildManifest {
   version: string
-  packages: Record<
-    string,
-    {
-      tarball: string
-      integrity: string
-      directory: string
-      files: number
-      dependencies: string[]
-      commandPackages: string[]
-    }
-  >
+  packages: Record<string, { tarball: string; integrity: string }>
 }
 
 const config: Config = {
   outDir: 'dist-modular',
-  corePackage: CORE_PACKAGE,
-  commandPackagePrefix: COMMAND_PACKAGE_PREFIX,
 
   // The core file that we use to load a module from a command package. In core
   // we call its `loadCommandModule` function where the source had `import()`.
   loader: 'dist/lib/modular/load.js',
-
-  // The file in the core package that lists the integrity of every command
-  // package. We read it under this name when the CLI runs.
-  commandManifest: MANIFEST_FILE,
 
   core: {
     // We start from these files and keep everything they need to start the CLI.

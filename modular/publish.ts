@@ -11,6 +11,8 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 
+import { CORE_PACKAGE } from '../src/lib/modular/contract.js'
+
 import config, { type BuildManifest } from './config.js'
 
 const run = promisify(execFile)
@@ -27,7 +29,7 @@ const { values: options } = parseArgs({
 
 // A scoped registry in the user's npm settings would win over `--registry`, so
 // we set both.
-const scope = config.corePackage.split('/')[0]
+const scope = CORE_PACKAGE.split('/')[0]
 const registryFlags = options.registry
   ? [`--registry=${options.registry}`, `--${scope}:registry=${options.registry}`]
   : []
@@ -58,7 +60,7 @@ const getPublishedIntegrity = async (name: string, version: string) => {
 
 const manifest = JSON.parse(await readFile(path.join(outDir, 'manifest.json'), 'utf8')) as BuildManifest
 const names = Object.keys(manifest.packages)
-const ordered = [...names.filter((name) => name !== config.corePackage).sort(), config.corePackage]
+const ordered = [...names.filter((name) => name !== CORE_PACKAGE).sort(), CORE_PACKAGE]
 
 for (const name of ordered) {
   const { integrity, tarball } = manifest.packages[name]

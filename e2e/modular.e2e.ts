@@ -418,10 +418,8 @@ describe('commands installed on first use', () => {
   it('refuses a command whose contents differ from the ones published with core', async () => {
     const { cli, coreDirectory } = await createProject([CORE])
     const manifestPath = path.join(coreDirectory, 'command-packages.json')
-    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as {
-      packages: Record<string, { integrity: string }>
-    }
-    manifest.packages[API_COMMAND].integrity = 'sha512-not-the-published-package'
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as Record<string, string>
+    manifest[API_COMMAND] = 'sha512-not-the-published-package'
     await fs.writeFile(manifestPath, JSON.stringify(manifest))
 
     const result = await cli(['api', '--list'])

@@ -3,8 +3,6 @@ import { describe, expect, test } from 'vitest'
 import { createPlan } from '../../../modular/plan.js'
 
 const config = {
-  corePackage: '@netlify/cli-core',
-  commandPackagePrefix: '@netlify/cli-',
   loader: 'dist/lib/modular/load.js',
   core: { roots: ['bin/run.js'], allowedDependencies: ['commander', 'chalk'] },
   pathLoaded: {},

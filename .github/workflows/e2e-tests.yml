@@ -106,9 +106,6 @@ jobs:
       - name: Build project
         run: npm run build
 
-      - name: Build modular packages
-        run: npm run build:modular
-
       - name: Run E2E tests
         run: npm run test:e2e
 
