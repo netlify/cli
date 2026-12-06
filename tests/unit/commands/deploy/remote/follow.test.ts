@@ -2,7 +2,7 @@ import type { NetlifyAPI } from '@netlify/api'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { streamDeploy } from '../../../../../src/commands/logs/sources/deploy.js'
-import { followDeploy } from '../../../../../src/commands/deploy/remote/follow.js'
+import { followDeploy, waitForBuildForCommit } from '../../../../../src/commands/deploy/remote/follow.js'
 import { DeployStateError } from '../../../../../src/utils/deploy/util.js'
 
 vi.mock('../../../../../src/commands/logs/sources/deploy.js', () => ({
@@ -67,5 +67,42 @@ describe('followDeploy', () => {
 
     await expect(result).rejects.toThrow('Build failed')
     expect(stopStreaming).toHaveBeenCalledOnce()
+  })
+})
+
+describe('waitForBuildForCommit', () => {
+  const build = (id: string, sha: string) => ({ id, deploy_id: `deploy_${id}`, sha })
+
+  const createBuildsApi = (...pages: ReturnType<typeof build>[][]) => {
+    const listSiteBuilds = vi.fn().mockResolvedValue(pages.at(-1))
+    for (const page of pages) {
+      listSiteBuilds.mockResolvedValueOnce(page)
+    }
+    return { listSiteBuilds } as unknown as NetlifyAPI
+  }
+
+  const wait = (api: NetlifyAPI, knownBuildIds: string[] = []) =>
+    waitForBuildForCommit(api, {
+      siteId: 'site_id',
+      sha: 'abc',
+      knownBuildIds: new Set(knownBuildIds),
+      timeoutMs: 5_000,
+    })
+
+  test('resolves with the first build of the commit that is not already known', async () => {
+    const api = createBuildsApi([build('old', 'abc')], [build('new', 'abc'), build('old', 'abc')])
+
+    const result = wait(api, ['old'])
+    await vi.runAllTimersAsync()
+
+    await expect(result).resolves.toMatchObject({ id: 'new', deploy_id: 'deploy_new' })
+    expect(api.listSiteBuilds).toHaveBeenCalledWith({ siteId: 'site_id', sha: 'abc', per_page: 20 })
+  })
+
+  test('resolves to undefined when no build starts in time', async () => {
+    const result = wait(createBuildsApi([]))
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await expect(result).resolves.toBeUndefined()
   })
 })
