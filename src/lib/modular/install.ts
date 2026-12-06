@@ -1,6 +1,6 @@
 // We install a command package here the first time someone runs its command.
 import { existsSync, realpathSync } from 'fs'
-import { mkdir, readdir, rm, stat, symlink, writeFile } from 'fs/promises'
+import { mkdir, readdir, rm, stat, symlink, utimes, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 
 import execa from '../../utils/execa.js'
@@ -73,6 +73,17 @@ const runNpmInstall = async (prefix: string, spec: string) => {
   )
 }
 
+/**
+ * Records that we loaded a command from an install directory just now. We
+ * only remove the install directories that nobody has used for a while.
+ */
+export const markUsed = async (installDirectory: string) => {
+  const now = new Date()
+
+  // We only use this time to save disk space, so we carry on when this fails.
+  await utimes(installDirectory, now, now).catch(() => undefined)
+}
+
 /** Removes the install directories of other CLI versions that nobody has used for a while. */
 const pruneOtherVersions = async (installDirectory: string, version: string) => {
   const parent = dirname(installDirectory)
@@ -107,7 +118,7 @@ export const installCommandPackage = async ({
   }
 
   const prefix = getPrefix(installDirectory)
-  await mkdir(prefix, { recursive: true })
+  await mkdir(installDirectory, { recursive: true })
 
   await withLock(
     join(installDirectory, 'install.lock'),
@@ -117,6 +128,9 @@ export const installCommandPackage = async ({
         return
       }
 
+      // We create the prefix while we hold the lock, because the process
+      // before us removes it when its install fails the check.
+      await mkdir(prefix, { recursive: true })
       await linkCore(installDirectory, coreDirectory)
       await npmInstall(prefix, `${packageName}@${version}`)
 

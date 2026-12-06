@@ -42,6 +42,15 @@ describe('findNextTo', () => {
     expect(findNextTo(join(modules, '@netlify', 'cli-core'), DEV)).toBe(command)
   })
 
+  test('returns the real path of a package that a package manager linked into its store', async () => {
+    const modules = join(root, 'project', 'node_modules')
+    const core = await addPackage(join(modules, '@netlify', 'cli-core'))
+    const command = await addPackage(join(modules, '.store', 'dev@1.2.3', 'node_modules', DEV))
+    await symlink(command, join(modules, DEV), 'junction')
+
+    expect(findNextTo(core, DEV)).toBe(command)
+  })
+
   test('ignores a package in a directory above the install', async () => {
     const core = await addPackage(join(root, 'project', 'node_modules', '@netlify', 'cli-core'))
     await addPackage(join(root, 'node_modules', DEV))

@@ -18,6 +18,7 @@ import config, { type BuildManifest } from './config.js'
 const run = promisify(execFile)
 
 const outDir = fileURLToPath(new URL(`../${config.outDir}/`, import.meta.url))
+const tarballDir = path.join(outDir, 'tarballs')
 const { values: options } = parseArgs({
   options: {
     registry: { type: 'string' },
@@ -34,8 +35,11 @@ const registryFlags = options.registry
   ? [`--registry=${options.registry}`, `--${scope}:registry=${options.registry}`]
   : []
 
-// On Windows npm is a `.cmd` file, so we need a shell to run it.
-const npm = (args: string[]) => run('npm', [...args, ...registryFlags], { shell: process.platform === 'win32' })
+// On Windows npm is a `.cmd` file, so we need a shell to run it. We don't quote
+// the arguments for that shell, so we run npm next to the tarballs and name
+// them without a path.
+const npm = (args: string[]) =>
+  run('npm', [...args, ...registryFlags], { cwd: tarballDir, shell: process.platform === 'win32' })
 
 /** Returns what a failed command printed. */
 const getOutput = (error: unknown) => {
@@ -76,7 +80,7 @@ for (const name of ordered) {
     )
   }
 
-  const args = ['publish', path.join(outDir, 'tarballs', tarball), '--access=public', `--tag=${options.tag}`]
+  const args = ['publish', `./${tarball}`, '--access=public', `--tag=${options.tag}`]
   if (options.provenance) {
     args.push('--provenance')
   }

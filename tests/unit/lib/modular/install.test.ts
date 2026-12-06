@@ -114,6 +114,20 @@ describe('installCommandPackage', () => {
     expect(existsSync(join(installDirectory, 'packages'))).toBe(false)
   })
 
+  test('creates the prefix again for a caller that waited on an install that failed the check', async () => {
+    const fake = createFakeNpm({ ...goodInstall, [DEV]: { version: VERSION, integrity: 'sha512-something-else' } })
+    const prefixExisted: boolean[] = []
+    const npmInstall = async (prefix: string, spec: string) => {
+      prefixExisted.push(existsSync(prefix))
+      await fake.npmInstall(prefix, spec)
+    }
+
+    const results = await Promise.allSettled([install(npmInstall), install(npmInstall)])
+
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+    expect(prefixExisted).toEqual([true, true])
+  })
+
   test('refuses a package with another version', async () => {
     const { npmInstall } = createFakeNpm({
       ...goodInstall,

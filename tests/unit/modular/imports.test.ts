@@ -18,6 +18,14 @@ describe('parseModule', () => {
     ])
   })
 
+  test('finds a dynamic import that has options', () => {
+    const { imports } = parseModule('dist/a.js', `await import('./b.js', { with: { type: 'json' } })`)
+
+    expect(imports.map(({ target, isDynamic }) => ({ target, isDynamic }))).toEqual([
+      { target: 'dist/b.js', isDynamic: true },
+    ])
+  })
+
   test('ignores imports that only appear in comments', () => {
     const { imports } = parseModule('dist/a.js', `/** @param {import('@bugsnag/js').Event} event */\nexport {}`)
 

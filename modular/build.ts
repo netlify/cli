@@ -45,8 +45,10 @@ const listModules = async (directory: string) => {
 
 /** Packs a package directory and returns the tarball's file name and integrity. */
 const pack = async (packageDir: string) => {
-  // On Windows npm is a `.cmd` file, so we need a shell to run it.
-  const { stdout } = await run('npm', ['pack', '--json', '--pack-destination', tarballDir], {
+  // On Windows npm is a `.cmd` file, so we need a shell to run it. We don't quote
+  // the arguments for that shell, so we pass a path that can't have a space in it.
+  const destination = path.relative(packageDir, tarballDir)
+  const { stdout } = await run('npm', ['pack', '--json', '--pack-destination', destination], {
     cwd: packageDir,
     shell: process.platform === 'win32',
   })

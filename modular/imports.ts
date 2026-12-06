@@ -67,7 +67,7 @@ export const parseModule = (file: string, text: string): ParsedModule => {
 
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [argument] = node.arguments
-      if (node.arguments.length === 1 && ts.isStringLiteralLike(argument)) {
+      if (node.arguments.length > 0 && ts.isStringLiteralLike(argument)) {
         addImport(argument, node)
       }
     }

@@ -400,19 +400,32 @@ describe('commands installed on first use', () => {
     expect(result.stdout.trim()).toBe('true')
   })
 
-  it('installs once when several processes start at the same time', async () => {
-    const { cli } = await createProject([CORE])
+  it.skipIf(process.platform === 'win32')('installs once when several processes start at the same time', async () => {
+    const { cli, home } = await createProject([CORE])
+
+    // We put a script named `npm` first on the PATH. In it we write down each
+    // call, and then we run the real npm.
+    const { stdout: realNpm } = await execa('which', ['npm'])
+    const callsPath = path.join(home, 'npm-calls')
+    const binDirectory = path.join(home, 'bin')
+    await fs.mkdir(binDirectory)
+    await fs.writeFile(
+      path.join(binDirectory, 'npm'),
+      `#!/bin/sh\necho "$*" >> "${callsPath}"\nexec "${realNpm}" "$@"\n`,
+      { mode: 0o755 },
+    )
+    const env = { PATH: `${binDirectory}${path.delimiter}${process.env.PATH ?? ''}` }
 
     const results = await Promise.all([
-      cli(['api', '--list']),
-      cli(['api', '--list']),
-      cli(['recipes:list']),
-      cli(['api', '--list']),
+      cli(['api', '--list'], env),
+      cli(['api', '--list'], env),
+      cli(['recipes:list'], env),
+      cli(['api', '--list'], env),
     ])
 
     results.forEach(expectSuccess)
-    const installs = results.filter((result) => result.stderr.includes('Installing the api command'))
-    expect(installs.length).toBeGreaterThan(0)
+    const calls = (await fs.readFile(callsPath, 'utf8')).split('\n')
+    expect(calls.filter((call) => call.includes(API_COMMAND))).toHaveLength(1)
   })
 
   it('refuses a command whose contents differ from the ones published with core', async () => {

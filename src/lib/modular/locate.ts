@@ -23,7 +23,9 @@ export const findNextTo = (coreDirectory: string, packageName: string) => {
   // The root of the disk is its own parent, and that is where we stop.
   while (parent !== directory) {
     if (basename(parent) === 'node_modules' && existsSync(join(parent, packageName, 'package.json'))) {
-      return join(parent, packageName)
+      // We return the real path, because the imports of the package are
+      // resolved from there when we load it.
+      return realpathSync(join(parent, packageName))
     }
     directory = parent
     parent = dirname(directory)

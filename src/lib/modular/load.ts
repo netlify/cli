@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import { chalk, logAndThrowError, version } from '../../utils/command-helpers.js'
 
 import { CORE_PACKAGE, MANIFEST_FILE, getCommandName, type Manifest } from './contract.js'
-import { installCommandPackage } from './install.js'
+import { installCommandPackage, markUsed } from './install.js'
 import { findSiblingCommand, getInstallDirectory, getPackageDirectory, isInstalled } from './locate.js'
 import { IntegrityError } from './verify.js'
 
@@ -50,6 +50,8 @@ export const loadCommandModule = async (packageName: string, modulePath: string)
   const installDirectory = getInstallDirectory(coreDirectory, version)
   const moduleURL = pathToFileURL(join(getPackageDirectory(installDirectory, packageName), modulePath)).href
   if (isInstalled(installDirectory, packageName)) {
+    await markUsed(installDirectory)
+
     return import(moduleURL)
   }
 
