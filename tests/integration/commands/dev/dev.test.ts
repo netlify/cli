@@ -810,7 +810,11 @@ describe.concurrent('command/dev', () => {
             t.expect(res.status).toBe(200)
 
             const body = await res.json()
-            t.expect(body).toEqual({ data: 'I am the first test blob', metadata: {} })
+            t.expect(body).toEqual({
+              data: 'I am the first test blob',
+              etag: '"b62ead1ba1bc008144739489b304afb9"',
+              metadata: {},
+            })
           })
         })
       })
