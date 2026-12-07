@@ -17,7 +17,7 @@ const AUTO_INSTALL_VARIABLE = 'NETLIFY_CLI_AUTO_INSTALL'
 
 const coreDirectory = fileURLToPath(new URL('../../../', import.meta.url))
 
-const isAutoInstallDisabled = () => ['0', 'false'].includes(process.env[AUTO_INSTALL_VARIABLE] ?? '')
+const isAutoInstallEnabled = () => ['1', 'true'].includes(process.env[AUTO_INSTALL_VARIABLE] ?? '')
 
 const readManifest = async () => JSON.parse(await readFile(join(coreDirectory, MANIFEST_FILE), 'utf8')) as Manifest
 
@@ -38,8 +38,8 @@ const describeInstallFailure = (error: unknown) => {
 
 /**
  * Loads a module from a command package. We use the package installed next to
- * core when it has our version. Otherwise we install it on first use, unless
- * `NETLIFY_CLI_AUTO_INSTALL` is set to `0`.
+ * core when it has our version, or else one that we installed before. We only
+ * install a missing package when `NETLIFY_CLI_AUTO_INSTALL` is set to `1`.
  */
 export const loadCommandModule = async (packageName: string, modulePath: string): Promise<unknown> => {
   const sibling = await findSiblingCommand(coreDirectory, packageName)
@@ -56,12 +56,13 @@ export const loadCommandModule = async (packageName: string, modulePath: string)
   }
 
   const commandName = getCommandName(packageName)
-  const installCommand = chalk.cyan(`npm install ${packageName}@${version}`)
+  const packageSpec = `${packageName}@${version}`
+  const howToInstall = `Install ${chalk.cyan(packageSpec)} the same way you installed ${CORE_PACKAGE}. For a global install, run ${chalk.cyan(`npm install --global ${packageSpec}`)}.`
   const mismatch = sibling ? ` We found version ${sibling.version ?? 'unknown'}, but this CLI is ${version}.` : ''
 
-  if (isAutoInstallDisabled()) {
+  if (!isAutoInstallEnabled()) {
     return logAndThrowError(
-      `The ${commandName} command is not installed.${mismatch} Run ${installCommand} next to ${CORE_PACKAGE} to add it.`,
+      `The ${commandName} command is not installed.${mismatch} ${howToInstall} To have us install a missing command when you run it, set ${AUTO_INSTALL_VARIABLE}=1.`,
     )
   }
 
@@ -82,7 +83,7 @@ export const loadCommandModule = async (packageName: string, modulePath: string)
     })
   } catch (error) {
     return logAndThrowError(
-      `Could not install the ${commandName} command. Run ${installCommand} next to ${CORE_PACKAGE} to add it yourself.\n\n${describeInstallFailure(error)}`,
+      `Could not install the ${commandName} command. You can add it yourself. ${howToInstall}\n\n${describeInstallFailure(error)}`,
     )
   }
 

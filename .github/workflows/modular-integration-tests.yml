@@ -110,9 +110,6 @@ jobs:
       - name: Tests
         run: npm run test:integration -- --shard=${{ matrix.shard }}
         env:
-          # The commands are all installed already, so a test that tries to
-          # fetch one has found a bug.
-          NETLIFY_CLI_AUTO_INSTALL: '0'
           NETLIFY_TEST_ACCOUNT_SLUG: 'netlify-integration-testing'
           # PRs from forks can't read this secret, and some tests use it.
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || 'fake-token' }}

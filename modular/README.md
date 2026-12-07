@@ -4,7 +4,7 @@ We publish the CLI in two shapes from the same build.
 
 - `netlify-cli` has every command built in. This is what most people install.
 - `@netlify/cli-core` has the `netlify` binary, login, and project linking. We ship every other command in its own
-  `@netlify/cli-<name>` package, and we install a command the first time someone runs it.
+  `@netlify/cli-<name>` package, which people install together with core.
 
 The modular shape is for places where the full CLI is too large, such as an image that only needs one command.
 
@@ -74,10 +74,15 @@ Run `npm run build:modular -- --explain` to see why each shared file stayed out 
 
 ## How we load a command
 
-1. If the command package is installed next to core with the same version, we load it from there.
+1. If the command package is installed next to core with the same version, we load it from there. Next to core means
+   in a `node_modules` directory that core is also in.
 2. Otherwise we look in our own install directory in the OS cache folder, under
    `command-packages/<version>-<hash of where core lives>`.
-3. If it is not there, we run `npm install` inside that directory, check what npm installed, and load it.
+3. If it is not there, we stop and tell the user which package to install.
+
+Someone can set `NETLIFY_CLI_AUTO_INSTALL=1` to have us install a missing command. In step 3 we then run `npm install`
+inside our install directory, check what npm installed, and load it. After that we find the command in step 2, with
+or without the variable.
 
 We ship a `command-packages.json` file in core with the integrity of every command tarball of its release. After an
 install we compare it with what npm recorded. We delete the install and stop if they differ.
@@ -87,8 +92,6 @@ only works after its install script has run will be broken in a command that we 
 in the build, so look for `hasInstallScript` in `package-lock.json` when you add a dependency.
 
 We run npm with the user's own npm settings, so a registry mirror or a proxy applies to these installs too.
-
-Setting `NETLIFY_CLI_AUTO_INSTALL=0` turns step 3 off. We then print the `npm install` line to run.
 
 ## Versions
 
@@ -102,10 +105,10 @@ core. We enforce that in three places.
 
 - Each command package has core as a peer dependency with the exact version.
 - We ignore a command package next to core that has another version.
-- On first use we ask npm for the exact version, and we check the integrity of the tarball.
+- When we install a command ourselves, we ask npm for the exact version, and we check the integrity of the tarball.
 
-There is no compatibility between versions to maintain. After an update of core, we fetch each command again the next
-time someone runs it.
+There is no compatibility between versions to maintain. After an update of core, every command has to be installed
+again with the new version.
 
 Dependencies on other packages keep the ranges from the root `package.json`, like in `netlify-cli`. They are resolved
 when someone installs a package.

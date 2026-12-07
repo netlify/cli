@@ -85,7 +85,7 @@ const rewriteImports = ({
     const targetPackage = getPackageName(targetOwner)
 
     // Core can't depend on a command package, so there we load the module
-    // through our loader. We install the package then if it is missing.
+    // through our loader.
     if (owner === CORE) {
       if (item.call === null) {
         throw new PlanError(`Core statically imports a file from the "${targetOwner}" command.`, [

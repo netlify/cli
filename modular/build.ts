@@ -62,8 +62,10 @@ const getReadme = (name: string, isCore: boolean) =>
     ? `# ${name}
 
 This is the core of the modular [Netlify CLI](https://github.com/netlify/cli). It has the \`netlify\` binary, login,
-and project linking. We ship every other command in its own \`${COMMAND_PACKAGE_PREFIX}<name>\` package, and
-we install it the first time you run that command.
+and project linking. We ship every other command in its own \`${COMMAND_PACKAGE_PREFIX}<name>\` package.
+Install the ones you need together with this package, for example with
+\`npm install --global ${name} ${COMMAND_PACKAGE_PREFIX}blobs\`. If you set \`NETLIFY_CLI_AUTO_INSTALL=1\`, we
+install a missing command the first time you run it.
 
 Most people should install [\`netlify-cli\`](https://www.npmjs.com/package/netlify-cli) instead. It has every
 command built in.
@@ -71,8 +73,8 @@ command built in.
     : `# ${name}
 
 This is one command of the modular [Netlify CLI](https://github.com/netlify/cli). It only works together with the
-same version of [\`${CORE_PACKAGE}\`](https://www.npmjs.com/package/${CORE_PACKAGE}). You don't need to
-install it yourself, because we do that the first time you run the command.
+same version of [\`${CORE_PACKAGE}\`](https://www.npmjs.com/package/${CORE_PACKAGE}). Install both the same
+way, for example with \`npm install --global ${CORE_PACKAGE} ${name}\`.
 `
 
 const files = [...(await listModules('dist')), ...config.core.roots.filter((root) => !root.startsWith('dist/'))]
@@ -138,7 +140,7 @@ const writePackage = async (owner: string, extraFiles: Record<string, string> = 
   const packageJSON = isCore
     ? {
         name: entry.name,
-        description: 'The core of the modular Netlify CLI. We install each command the first time you run it.',
+        description: `The core of the modular Netlify CLI. Each command has its own ${COMMAND_PACKAGE_PREFIX}<name> package.`,
         ...basePackageJSON,
         bin: rootPackage.bin,
         files: ['bin', ...packageFiles],

@@ -26,6 +26,9 @@ const API_COMMAND = '@netlify/cli-api'
 const BLOBS_COMMAND = '@netlify/cli-blobs'
 const UNLINK_COMMAND = '@netlify/cli-unlink'
 
+// We only install a missing command for someone who has set this.
+const AUTO_INSTALL = { NETLIFY_CLI_AUTO_INSTALL: '1' }
+
 // The size of core plus the Blobs command, with all their dependencies. We
 // keep this small for images that only need a few commands.
 const CORE_AND_BLOBS_SIZE_BUDGET = 100 * 1024 * 1024
@@ -230,7 +233,7 @@ describe('commands installed next to core', () => {
   it('runs a preinstalled command without installing anything', async () => {
     const { cli } = await createProject([CORE, API_COMMAND, BLOBS_COMMAND])
 
-    const result = await cli(['api', '--list'], { NETLIFY_CLI_AUTO_INSTALL: '0' })
+    const result = await cli(['api', '--list'])
 
     expectSuccess(result)
     expect(result.stdout).toContain('listSites')
@@ -272,14 +275,16 @@ describe('commands installed next to core', () => {
     expect(size).toBeLessThan(CORE_AND_BLOBS_SIZE_BUDGET)
   })
 
-  it('tells the user how to add a missing command when it may not install one', async () => {
+  it('tells the user how to add a missing command', async () => {
     const { cli } = await createProject([CORE])
 
-    const result = await cli(['api', '--list'], { NETLIFY_CLI_AUTO_INSTALL: '0' })
+    const result = await cli(['api', '--list'])
 
     expect(result.exitCode).not.toBe(0)
     expect(result.stderr).toContain('The api command is not installed.')
-    expect(result.stderr).toContain(`npm install ${API_COMMAND}@${version}`)
+    expect(result.stderr).toContain(`npm install --global ${API_COMMAND}@${version}`)
+    expect(result.stderr).toContain('NETLIFY_CLI_AUTO_INSTALL=1')
+    expect(result.stderr).not.toContain('Installing')
   })
 
   it('does not load a preinstalled command of another version', async () => {
@@ -288,12 +293,12 @@ describe('commands installed next to core', () => {
     const packageJSON = JSON.parse(await fs.readFile(packageJSONPath, 'utf8')) as Record<string, unknown>
     await fs.writeFile(packageJSONPath, JSON.stringify({ ...packageJSON, version: '0.0.1' }))
 
-    const refused = await cli(['api', '--list'], { NETLIFY_CLI_AUTO_INSTALL: '0' })
+    const refused = await cli(['api', '--list'])
     expect(refused.exitCode).not.toBe(0)
     expect(refused.stderr).toContain(`We found version 0.0.1, but this CLI is ${version}.`)
 
     // With installs allowed, we fetch the right version and leave the wrong one alone.
-    const installed = await cli(['api', '--list'])
+    const installed = await cli(['api', '--list'], AUTO_INSTALL)
     expectSuccess(installed)
     expect(installed.stderr).toContain('Installing the api command')
   })
@@ -302,7 +307,7 @@ describe('commands installed next to core', () => {
     it.runIf(packageManagerExists(packageManager))('runs a command that was installed next to core', async () => {
       const { cli } = await createProject([CORE, API_COMMAND], packageManager)
 
-      const result = await cli(['api', '--list'], { NETLIFY_CLI_AUTO_INSTALL: '0' })
+      const result = await cli(['api', '--list'])
 
       expectSuccess(result)
       expect(result.stdout).toContain('listSites')
@@ -312,7 +317,7 @@ describe('commands installed next to core', () => {
     it.runIf(packageManagerExists(packageManager))('installs a missing command on first use', async () => {
       const { cli } = await createProject([CORE], packageManager)
 
-      const result = await cli(['api', '--list'])
+      const result = await cli(['api', '--list'], AUTO_INSTALL)
 
       expectSuccess(result)
       expect(result.stdout).toContain('listSites')
@@ -330,7 +335,7 @@ describe('commands installed next to core', () => {
     // We link the real core next to the planted package, like in a genuine install.
     await fs.symlink(coreDirectory, path.join(planted, 'cli-core'), 'junction')
 
-    const result = await cli(['api', '--list'], { NETLIFY_CLI_AUTO_INSTALL: '0' })
+    const result = await cli(['api', '--list'])
 
     expect(result.stdout).not.toContain('planted code ran')
     expect(result.stderr).toContain('The api command is not installed.')
@@ -338,7 +343,7 @@ describe('commands installed next to core', () => {
 
   it.skipIf(process.platform === 'win32')('works from a global install', async () => {
     const directory = await fs.mkdtemp(path.join(shared.directory, 'global-'))
-    const env = getEnv(directory, { NETLIFY_CLI_AUTO_INSTALL: '0' })
+    const env = getEnv(directory)
     const install = ['install', '--global', '--prefix', directory, '--no-audit', '--no-fund']
 
     expectSuccess(await run('npm', [...install, `${CORE}@${version}`, `${BLOBS_COMMAND}@${version}`], directory, env))
@@ -356,11 +361,12 @@ describe('commands installed on first use', () => {
   it('installs a command the first time and reuses it after', async () => {
     const { cli } = await createProject([CORE])
 
-    const first = await cli(['api', '--list'])
+    const first = await cli(['api', '--list'], AUTO_INSTALL)
     expectSuccess(first)
     expect(first.stdout).toContain('listSites')
     expect(first.stderr).toContain('Installing the api command')
 
+    // We leave the variable out here, because we only need it for the install.
     const second = await cli(['api', '--list'])
     expectSuccess(second)
     expect(second.stdout).toContain('listSites')
@@ -369,7 +375,7 @@ describe('commands installed on first use', () => {
 
   it('loads core only once', async () => {
     const { cli, coreDirectory, home } = await createProject([CORE])
-    expectSuccess(await cli(['api', '--list']))
+    expectSuccess(await cli(['api', '--list'], AUTO_INSTALL))
 
     // We link core into the install directory for the commands to import. We
     // must get the same module through both paths, or we would run two cores.
@@ -414,7 +420,7 @@ describe('commands installed on first use', () => {
       `#!/bin/sh\necho "$*" >> "${callsPath}"\nexec "${realNpm}" "$@"\n`,
       { mode: 0o755 },
     )
-    const env = { PATH: `${binDirectory}${path.delimiter}${process.env.PATH ?? ''}` }
+    const env = { ...AUTO_INSTALL, PATH: `${binDirectory}${path.delimiter}${process.env.PATH ?? ''}` }
 
     const results = await Promise.all([
       cli(['api', '--list'], env),
@@ -435,7 +441,7 @@ describe('commands installed on first use', () => {
     manifest[API_COMMAND] = 'sha512-not-the-published-package'
     await fs.writeFile(manifestPath, JSON.stringify(manifest))
 
-    const result = await cli(['api', '--list'])
+    const result = await cli(['api', '--list'], AUTO_INSTALL)
 
     expect(result.exitCode).not.toBe(0)
     expect(result.stdout).not.toContain('listSites')
@@ -448,7 +454,7 @@ describe('commands installed on first use', () => {
     const registry = await serveWithInstallScript(UNLINK_COMMAND, probePath)
 
     try {
-      const result = await cli(['unlink'], { npm_config_registry: registry.url })
+      const result = await cli(['unlink'], { ...AUTO_INSTALL, npm_config_registry: registry.url })
 
       expect(result.exitCode).not.toBe(0)
       expect(result.stderr).toContain('does not match the package that was published with this version of the CLI')
@@ -471,7 +477,10 @@ describe('commands installed on first use', () => {
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => /^(path|pathext|systemroot|comspec|temp|tmp|tmpdir)$/i.test(key)),
     )
-    const env: Record<string, string | undefined> = { ...inherited, ...getEnv(home, { PREFIX: globalPrefix }) }
+    const env: Record<string, string | undefined> = {
+      ...inherited,
+      ...getEnv(home, { ...AUTO_INSTALL, PREFIX: globalPrefix }),
+    }
     delete env.npm_config_registry
 
     const result = await execa(process.execPath, [path.join(coreDirectory, 'bin', 'run.js'), 'api', '--list'], {
@@ -489,12 +498,13 @@ describe('commands installed on first use', () => {
     const { cli } = await createProject([CORE])
 
     const result = await cli(['api', '--list'], {
+      ...AUTO_INSTALL,
       npm_config_registry: 'http://127.0.0.1:9/',
       npm_config_fetch_retries: '0',
     })
 
     expect(result.exitCode).not.toBe(0)
     expect(result.stderr).toContain('Could not install the api command.')
-    expect(result.stderr).toContain(`npm install ${API_COMMAND}@${version}`)
+    expect(result.stderr).toContain(`npm install --global ${API_COMMAND}@${version}`)
   })
 })
