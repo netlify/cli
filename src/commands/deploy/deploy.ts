@@ -711,6 +711,7 @@ const runDeploy = async ({
       syncFileLimit: SYNC_FILE_LIMIT,
       // pass an existing deployId to update
       deployId,
+      featureFlags: getFeatureFlagsFromSiteInfo(command.netlify.cachedConfig.siteInfo),
       filter: getDeployFilesFilter({ site, deployFolder }),
       workingDir: command.workingDir,
       manifestPath: manifestPath ?? undefined,

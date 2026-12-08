@@ -39,12 +39,13 @@ import {
   sortOptions,
   warn,
   logError,
+  netlifyCommand,
 } from '../utils/command-helpers.js'
 import { handleOptionError, isOptionError } from '../utils/command-error-handler.js'
 import { EXIT_CODES } from '../utils/exit-codes.js'
 import type { FeatureFlags } from '../utils/feature-flags.js'
 import { getFrameworksAPIPaths } from '../utils/frameworks-api.js'
-import { getSiteByName } from '../utils/get-site.js'
+import { getSiteByName, getSiteWithFeatureFlags } from '../utils/get-site.js'
 import { showAgentSkillsRefreshNotice, startAgentSkillsRefresh } from '../utils/init/agent-skills-refresh.js'
 import { getLocalApiTestOpts } from '../utils/local-api-test-opts.js'
 import { buildAuthorizeUrl } from '../utils/login-url.js'
@@ -83,6 +84,7 @@ const COMMANDS_WITHOUT_WORKSPACE_OPTIONS = new Set([
   'api',
   'recipes',
   'completion',
+  'curl',
   'status',
   'switch',
   'login',
@@ -566,17 +568,18 @@ export default class BaseCommand extends Command {
 
     if (!browserOpened && !isInteractive() && ticket.id) {
       const ticketId = ticket.id
+      const checkCommand = `${netlifyCommand()} login --check ${ticketId}`
       logJson({
         ticket_id: ticketId,
         url: authLink,
-        check_command: `netlify login --check ${ticketId}`,
+        check_command: checkCommand,
         agent_next_steps:
           'Give the URL to the user so they can authorize. Then poll the check_command for up to ten minutes to see if the user has logged in, or wait for them to tell you and then use check_command after.',
       })
       log(`Ticket ID: ${ticketId}`)
       log(`Authorize URL: ${authLink}`)
       log()
-      log(`After authorizing, run: netlify login --check ${ticketId}`)
+      log(`After authorizing, run: ${checkCommand}`)
       log()
       log('After user opens the authorization URL and approves, the login will be complete.')
       return exit()
@@ -732,13 +735,11 @@ export default class BaseCommand extends Command {
 
     const needsFeatureFlagsToResolveConfig = COMMANDS_WITH_FEATURE_FLAGS.has(actionCommand.name())
     if (api.accessToken && !flags.offline && needsFeatureFlagsToResolveConfig && actionCommand.siteId) {
-      try {
-        // FIXME(serhalp): Remove `any` and fix errors. API types exist now.
-        const site = await (api as any).getSite({ siteId: actionCommand.siteId, feature_flags: 'cli' })
-        actionCommand.featureFlags = site.feature_flags
+      // When the site isn't found, the user may have passed a site name rather than an ID.
+      const site = await getSiteWithFeatureFlags(api, actionCommand.siteId)
+      if (site) {
+        actionCommand.featureFlags = site.feature_flags ?? {}
         actionCommand.accountId = site.account_id
-      } catch {
-        // if the site is not found, that could mean that the user passed a site name, not an ID
       }
     }
 
@@ -772,7 +773,9 @@ export default class BaseCommand extends Command {
       if (result == null) {
         return logAndThrowError(`Project with name "${flags.site}" not found`)
       }
-      siteData = result
+      siteData = (await getSiteWithFeatureFlags(api, result.id)) ?? result
+      // @netlify/config only got the name, so its site is just `{ id: name }`.
+      cachedConfig.siteInfo = siteData
     }
 
     if (siteData.id) {
@@ -793,7 +796,8 @@ export default class BaseCommand extends Command {
       packageManager: this.project.packageManager?.name,
       buildSystem: this.project.buildSystems.map(({ id }) => id),
       opts: getScrubbedOptions(actionCommand),
-      args: actionCommand.args,
+      // `curl` passes its arguments through to curl, so they can hold credentials like headers, passwords and tokens.
+      args: actionCommand.name() === 'curl' ? undefined : actionCommand.args,
     })
 
     // set the project and the netlify api object on the command,

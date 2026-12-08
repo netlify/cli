@@ -15,6 +15,7 @@ import {
 } from '@netlify/zip-it-and-ship-it'
 
 import type BaseCommand from '../../commands/base-command.js'
+import type { FeatureFlags } from '../feature-flags.js'
 import { INTERNAL_FUNCTIONS_FOLDER } from '../functions/functions.js'
 
 import { hasherCtor, manifestCollectorCtor } from './hasher-segments.js'
@@ -27,6 +28,7 @@ const MANIFEST_FILE_TTL = 12e4
 // The deploy API's `server` object.
 interface ServerPayload {
   sha: string
+  generator?: ServerResult['generator']
   region?: string
   instance_size?: ServerResult['instanceSize']
   routes?: ServerResult['routes']
@@ -107,13 +109,19 @@ const getFunctionZips = async ({
   })
 }
 
+// @netlify/build only takes boolean flags.
+const toBuildFeatureFlags = (featureFlags: FeatureFlags = {}): Record<string, boolean> =>
+  Object.fromEntries(Object.entries(featureFlags).map(([name, value]) => [name, value === true]))
+
 const getServerBundle = async ({
+  featureFlags,
   packagePath,
   rootDir,
   serverConfig,
   serverManifestPath,
   tmpDir,
 }: {
+  featureFlags?: FeatureFlags | undefined
   packagePath?: string | undefined
   rootDir?: string | undefined
   serverConfig?: NetlifyServerConfig | undefined
@@ -136,7 +144,9 @@ const getServerBundle = async ({
     }
   }
 
-  const serverEntry = rootDir ? await getServerEntry({ buildDir: rootDir, packagePath }) : undefined
+  const serverEntry = rootDir
+    ? await getServerEntry({ buildDir: rootDir, featureFlags: toBuildFeatureFlags(featureFlags), packagePath })
+    : undefined
 
   if (serverEntry === undefined) {
     return undefined
@@ -186,6 +196,7 @@ const hashFns = async (
   directories: string[],
   {
     concurrentHash,
+    featureFlags,
     functionsConfig,
     hashAlgorithm = 'sha256',
     manifestPath,
@@ -198,6 +209,7 @@ const hashFns = async (
     tmpDir,
   }: {
     concurrentHash?: number
+    featureFlags?: FeatureFlags | undefined
     functionsConfig?: FunctionsConfig | undefined
     hashAlgorithm?: string | undefined
     manifestPath?: string | undefined
@@ -231,7 +243,7 @@ const hashFns = async (
           statusCb,
           tmpDir,
         }),
-    getServerBundle({ packagePath, rootDir, serverConfig, serverManifestPath, tmpDir }),
+    getServerBundle({ featureFlags, packagePath, rootDir, serverConfig, serverManifestPath, tmpDir }),
   ])
 
   if (directories.length === 0 && serverBundle === undefined) {
@@ -358,9 +370,10 @@ const hashServer = async (
     manifestCollectorCtor(servers, serverShaMap, { statusCb }),
   ])
 
-  const { excludedRoutes, instanceSize, region, routes, runtimeVersion, scale } = serverBundle
+  const { excludedRoutes, generator, instanceSize, region, routes, runtimeVersion, scale } = serverBundle
   const server: ServerPayload = {
     sha: Object.values(servers)[0],
+    ...(generator === undefined ? {} : { generator }),
     ...(region === undefined ? {} : { region }),
     ...(instanceSize === undefined ? {} : { instance_size: instanceSize }),
     ...(routes === undefined ? {} : { routes }),
