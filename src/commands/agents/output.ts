@@ -31,6 +31,9 @@ export const formatStep = (step: AgentRunnerSessionStep, { full = false }: { ful
   return `${header}\n${chalk.dim(indent(body))}`
 }
 
+export const shellQuote = (value: string) =>
+  /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+
 export const formatPendingInteraction = (pending: PendingInteraction, runId: string): string => {
   const lines: string[] = []
   if (pending.interaction.type !== 'question') {
@@ -45,7 +48,7 @@ export const formatPendingInteraction = (pending: PendingInteraction, runId: str
       lines.push(`     - ${option.label}${option.description ? chalk.dim(`: ${option.description}`) : ''}`)
     }
   })
-  const example = pending.questions.map((question) => JSON.stringify(question.options?.[0]?.label ?? '…')).join(' ')
+  const example = pending.questions.map((question) => shellQuote(question.options?.[0]?.label ?? '…')).join(' ')
   lines.push('')
   lines.push(`Answer with ${chalk.cyan(`netlify agents:answer ${runId} ${example}`)}`)
   return lines.join('\n')

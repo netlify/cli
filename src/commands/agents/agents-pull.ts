@@ -1,15 +1,14 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 
 import type { OptionValues } from 'commander'
 
 import { chalk, log, logAndThrowError, logJson, warn } from '../../utils/command-helpers.js'
 import execa from '../../utils/execa.js'
 import type BaseCommand from '../base-command.js'
-import { handoffPath, renderHandoff, writeHandoff } from './handoff.js'
 import { createRunsClient } from './runs.js'
-import type { AgentRunner, AgentRunnerSession } from './types.js'
+import type { AgentRunner } from './types.js'
 
 interface AgentPullOptions extends OptionValues {
   branch?: string
@@ -19,11 +18,27 @@ interface AgentPullOptions extends OptionValues {
   json?: boolean
 }
 
-const git = async (cwd: string, args: string[]) => (await execa('git', args, { cwd })).stdout.trim()
+// Variables like these, set by a git hook or a wrapper, would point every command at another repository.
+const REPOSITORY_LOCATION_VARIABLES = new Set([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_NAMESPACE',
+])
+
+const gitEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !REPOSITORY_LOCATION_VARIABLES.has(name)))
+
+const runGit = (cwd: string, args: string[]) => execa('git', args, { cwd, env: gitEnv(), extendEnv: false })
+
+const git = async (cwd: string, args: string[]) => (await runGit(cwd, args)).stdout.trim()
 
 const gitSucceeds = async (cwd: string, args: string[]) => {
   try {
-    await execa('git', args, { cwd })
+    await runGit(cwd, args)
     return true
   } catch {
     return false
@@ -43,16 +58,33 @@ const resolveBase = async (repoRoot: string, sha: string | undefined): Promise<{
   return { base: await git(repoRoot, ['rev-parse', 'HEAD']), found: false }
 }
 
+const exists = async (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  )
+
+// `git switch` silently replaces ignored files, such as a local `.env`, that the target commit tracks.
+const filesTheSwitchWouldReplace = async (repoRoot: string, base: string) => {
+  const added = (await git(repoRoot, ['diff', '--name-only', '--no-renames', '--diff-filter=A', 'HEAD', base]))
+    .split('\n')
+    .filter(Boolean)
+  const present = await Promise.all(added.map((path) => exists(join(repoRoot, path))))
+  return added.filter((_, index) => present[index])
+}
+
 const applyDiff = async (repoRoot: string, diff: string, exclude: string[]) => {
   const dir = await mkdtemp(join(tmpdir(), 'netlify-agent-run-'))
   const patchFile = join(dir, 'changes.diff')
   try {
     await writeFile(patchFile, diff.endsWith('\n') ? diff : `${diff}\n`)
-    await execa(
-      'git',
-      ['apply', '--3way', '--whitespace=nowarn', ...exclude.map((pattern) => `--exclude=${pattern}`), patchFile],
-      { cwd: repoRoot },
-    )
+    await runGit(repoRoot, [
+      'apply',
+      '--3way',
+      '--whitespace=nowarn',
+      ...exclude.map((pattern) => `--exclude=${pattern}`),
+      patchFile,
+    ])
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -93,19 +125,20 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
   }
 
   let runner: AgentRunner
-  let sessions: AgentRunnerSession[]
   let diff: string
   try {
     runner = await runs.getRun(id)
-    sessions = await runs.listSessions(id)
-    diff = options.session ? await runs.getSessionDiff(id, options.session, 'cumulative') : await runs.getRunDiff(id)
+    if (options.session) {
+      const sessions = await runs.listSessions(id)
+      if (!sessions.some((session) => session.id === options.session)) {
+        return logAndThrowError(`Session ${options.session} is not part of agent run ${id}`)
+      }
+      diff = await runs.getSessionDiff(id, options.session, 'cumulative')
+    } else {
+      diff = await runs.getRunDiff(id)
+    }
   } catch (error) {
     return logAndThrowError(`Failed to read the agent run: ${(error as Error).message}`)
-  }
-  if (options.session) {
-    const cutoff = sessions.findIndex((session) => session.id === options.session)
-    if (cutoff === -1) return logAndThrowError(`Session ${options.session} is not part of agent run ${id}`)
-    sessions = sessions.slice(0, cutoff + 1)
   }
 
   const branch = options.branch ?? `agents/${id}`
@@ -117,6 +150,13 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
   const startRef = startBranch || (await git(repoRoot, ['rev-parse', 'HEAD']))
   const { base, found: baseFound } = await resolveBase(repoRoot, runner.sha)
   const exclude = options.exclude ?? []
+
+  const replaced = await filesTheSwitchWouldReplace(repoRoot, base)
+  if (replaced.length > 0) {
+    return logAndThrowError(
+      `The commit this run started from tracks files you have locally but are not in git: ${replaced.join(', ')}. Move them aside, then pull again.`,
+    )
+  }
 
   await git(repoRoot, ['switch', '--quiet', '--create', branch, base])
   let committed = false
@@ -163,10 +203,6 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
     }
   }
 
-  const dashboardUrl = `https://app.netlify.com/projects/${siteInfo.name}/agent-runs/${id}`
-  const path = handoffPath(repoRoot, id)
-  await writeHandoff(path, renderHandoff({ runner, sessions, dashboardUrl, branch, baseSha: base }))
-  const handoffIgnored = await gitSucceeds(repoRoot, ['check-ignore', '--quiet', path])
   const files = diff
     ? (await git(repoRoot, ['diff', '--name-only', base, ...(committed ? ['HEAD'] : ['--cached'])]))
         .split('\n')
@@ -181,7 +217,6 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
     committed,
     commit_error: commitError ?? null,
     files_changed: files,
-    handoff_path: relative(cwd, path),
   }
 
   if (options.json) {
@@ -203,13 +238,9 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
       ? `  ${files.length.toString()} file(s) ${committed ? 'committed' : 'staged'}: ${files.join(', ')}`
       : '  The run made no file changes.',
   )
-  log(`  History for your local agent: ${chalk.cyan(result.handoff_path)}`)
-  if (!handoffIgnored) {
-    warn(`${result.handoff_path} is not git-ignored. Add .netlify to .gitignore so it isn't committed.`)
-  }
   log('')
   log(chalk.bold('Next:'))
-  log(`  Tell your agent: ${chalk.dim(`"Read ${result.handoff_path} first, then continue this work."`)}`)
-  log(`  Merge it:        ${chalk.cyan(`git switch ${startRef} && git merge ${branch}`)}`)
+  log(`  What the agent did: ${chalk.cyan(`netlify agents:logs ${id}`)}`)
+  log(`  Merge it:           ${chalk.cyan(`git switch ${startRef} && git merge ${branch}`)}`)
   return result
 }

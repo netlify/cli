@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { Agent } from 'node:http'
+
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   AgentRunNotFoundError,
@@ -7,6 +9,12 @@ import {
 } from '../../../../src/commands/agents/runs.js'
 import type { AgentRunnerSession } from '../../../../src/commands/agents/types.js'
 import type { NetlifyOptions } from '../../../../src/commands/types.js'
+
+const { fetchMock } = vi.hoisted(() => ({
+  fetchMock: vi.fn<(url: string, init?: Record<string, unknown>) => Promise<Response>>(),
+}))
+
+vi.mock('node-fetch', () => ({ default: fetchMock }))
 
 const session = (overrides: Partial<AgentRunnerSession> = {}): AgentRunnerSession => ({
   id: 'session_1',
@@ -30,23 +38,22 @@ const createApi = () => ({
   listAgentRunnerSessions: vi.fn(),
 })
 
+const proxyAgent = new Agent()
+
 const createClient = (api: ReturnType<typeof createApi>) =>
-  createRunsClient({ api: api as unknown as NetlifyOptions['api'], apiOpts: { userAgent: 'test' } })
+  createRunsClient({
+    api: api as unknown as NetlifyOptions['api'],
+    apiOpts: { userAgent: 'test', agent: proxyAgent } as NetlifyOptions['apiOpts'],
+  })
 
 const textResponse = (body: string, init: ResponseInit = {}) => new Response(body, { status: 200, ...init })
 
 describe('runs client', () => {
   let api: ReturnType<typeof createApi>
-  const fetchMock = vi.fn<typeof fetch>()
 
   beforeEach(() => {
     api = createApi()
     fetchMock.mockReset()
-    vi.stubGlobal('fetch', fetchMock)
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
   })
 
   describe('getRun', () => {
@@ -62,7 +69,7 @@ describe('runs client', () => {
   })
 
   describe('getRunDiff', () => {
-    test('follows the Link header across pages and sends auth', async () => {
+    test('follows the Link header across pages, and sends auth through the configured proxy', async () => {
       fetchMock
         .mockResolvedValueOnce(
           textResponse('page one\n', { headers: { Link: '<https://api.example/x?page=2>; rel="next"' } }),
@@ -74,7 +81,10 @@ describe('runs client', () => {
         'https://api.example/api/v1/agent_runners/run_1/diff?page=1&per_page=100',
         'https://api.example/api/v1/agent_runners/run_1/diff?page=2&per_page=100',
       ])
-      expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer token', 'User-Agent': 'test' })
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        agent: proxyAgent,
+        headers: { Authorization: 'Bearer token', 'User-Agent': 'test' },
+      })
     })
 
     test('uses the Total header when there is no Link header', async () => {

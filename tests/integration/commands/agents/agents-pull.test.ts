@@ -7,13 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { callCli } from '../../utils/call-cli.js'
 import { getCLIOptions, withMockApi } from '../../utils/mock-api.js'
 import { withSiteBuilder } from '../../utils/site-builder.js'
-import {
-  mockAgentRunner,
-  mockSessionAwaitingInput,
-  mockSessionDone,
-  mockSessionListEntry,
-  mockSiteInfo,
-} from './fixtures.js'
+import { mockAgentRunner, mockSessionDone, mockSessionListEntry, mockSiteInfo } from './fixtures.js'
 
 const gitEnv = {
   GIT_AUTHOR_NAME: 'Test User',
@@ -61,7 +55,7 @@ const routesFor = (
 ]
 
 describe('agents:pull command', () => {
-  test('commits the run onto a branch from its base commit and writes the history', async (t) => {
+  test('commits the run onto a branch from its base commit', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       const { base, diff } = await setUpRepo(builder.directory)
@@ -81,17 +75,10 @@ describe('agents:pull command', () => {
           base_found: true,
           committed: true,
           files_changed: ['contact.html', 'index.html'],
-          handoff_path: '.netlify/agent-runs/agent_runner_id.md',
         })
         expect(await git(builder.directory, ['rev-parse', 'HEAD~1'])).toBe(base)
         expect(await git(builder.directory, ['log', '-1', '--format=%B'])).toContain('Agent-Run: agent_runner_id')
         expect(await git(builder.directory, ['status', '--porcelain'])).toBe('')
-
-        const handoff = await readFile(join(builder.directory, '.netlify/agent-runs/agent_runner_id.md'), 'utf8')
-        expect(handoff).toContain('### Request\n\nAdd a contact page')
-        expect(handoff).toContain('A: No (Name, email and message only)')
-        expect(handoff).toContain('A: (skipped, with the instruction: Use your best judgement)')
-        expect(handoff).toContain('Added a contact page at /contact.')
       })
     })
   })
@@ -145,13 +132,12 @@ describe('agents:pull command', () => {
   const failure = (promise: Promise<unknown>) =>
     promise.catch((error_: unknown) => error_) as Promise<{ exitCode: number; stdout: string; stderr: string }>
 
-  test('--no-commit leaves the changes staged on a custom branch, and records a pending question', async (t) => {
+  test('--no-commit leaves the changes staged on a custom branch', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       const { base, diff } = await setUpRepo(builder.directory)
-      const sessions = [mockSessionDone, { ...mockSessionAwaitingInput, created_at: '2024-01-15T11:00:00.000Z' }]
 
-      await withMockApi(routesFor({ ...mockAgentRunner, sha: base }, diff, sessions), async ({ apiUrl }) => {
+      await withMockApi(routesFor({ ...mockAgentRunner, sha: base }, diff), async ({ apiUrl }) => {
         const result = JSON.parse(
           (await pull(['--no-commit', '--branch', 'try-agent', '--json'], apiUrl, builder)) as string,
         ) as Record<string, unknown>
@@ -163,15 +149,11 @@ describe('agents:pull command', () => {
         })
         expect(await git(builder.directory, ['rev-parse', 'HEAD'])).toBe(base)
         expect(await git(builder.directory, ['diff', '--cached', '--name-only'])).toBe('contact.html\nindex.html')
-
-        const handoff = await readFile(join(builder.directory, '.netlify/agent-runs/agent_runner_id.md'), 'utf8')
-        expect(handoff).toContain('## Session 2: await_input')
-        expect(handoff).toContain('## Waiting for an answer\n\n- Which fields should the contact form have?')
       })
     })
   })
 
-  test('--session pulls the code and history up to that session', async (t) => {
+  test('--session pulls the code as it was after that session', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       const { base, diff } = await setUpRepo(builder.directory)
@@ -192,12 +174,13 @@ describe('agents:pull command', () => {
       ]
 
       await withMockApi(routes, async ({ apiUrl, requests }) => {
-        await pull(['--session', 'session_done'], apiUrl, builder)
+        const result = JSON.parse((await pull(['--session', 'session_done', '--json'], apiUrl, builder)) as string) as {
+          files_changed: string[]
+        }
 
+        expect(result.files_changed).toEqual(['contact.html', 'index.html'])
+        expect(requests.some((request) => request.path.endsWith('/sessions/session_done/diff/cumulative'))).toBe(true)
         expect(requests.some((request) => request.path.endsWith('/agent_runners/agent_runner_id/diff'))).toBe(false)
-        const handoff = await readFile(join(builder.directory, '.netlify/agent-runs/agent_runner_id.md'), 'utf8')
-        expect(handoff).toContain('Add a contact page')
-        expect(handoff).not.toContain('Add a footer')
 
         await git(builder.directory, ['switch', '--quiet', 'main'])
         await git(builder.directory, ['branch', '--quiet', '-D', 'agents/agent_runner_id'])
@@ -307,20 +290,59 @@ describe('agents:pull command', () => {
     })
   })
 
-  test('applies on top of HEAD when the base commit is unknown, and warns about an unignored history file', async (t) => {
+  test('applies on top of HEAD when the base commit is unknown', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       const { diff } = await setUpRepo(builder.directory)
-      await git(builder.directory, ['rm', '--quiet', '.gitignore'])
-      await git(builder.directory, ['commit', '--quiet', '--message', 'Drop .gitignore'])
       const head = await git(builder.directory, ['rev-parse', 'HEAD'])
 
       await withMockApi(routesFor({ ...mockAgentRunner, sha: 'f'.repeat(40) }, diff), async ({ apiUrl }) => {
         const output = (await pull([], apiUrl, builder)) as string
 
         expect(output).toContain('(ffffffffffff) is not in this repository, so the changes were applied on top of main')
-        expect(output).toContain('is not git-ignored')
         expect(await git(builder.directory, ['rev-parse', 'HEAD~1'])).toBe(head)
+      })
+    })
+  })
+
+  test('refuses to overwrite an ignored local file that the base commit tracks', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      const { diff } = await setUpRepo(builder.directory)
+      await writeFile(join(builder.directory, 'local.env'), 'TOKEN=example\n')
+      await git(builder.directory, ['add', 'local.env'])
+      await git(builder.directory, ['commit', '--quiet', '--message', 'Track env file'])
+      const tracksEnv = await git(builder.directory, ['rev-parse', 'HEAD'])
+      await writeFile(join(builder.directory, '.gitignore'), '.netlify\nlocal.env\n')
+      await git(builder.directory, ['rm', '--quiet', '--cached', 'local.env'])
+      await git(builder.directory, ['commit', '--quiet', '--all', '--message', 'Stop tracking env file'])
+      await writeFile(join(builder.directory, 'local.env'), 'TOKEN=local-secret\n')
+
+      await withMockApi(routesFor({ ...mockAgentRunner, sha: tracksEnv }, diff), async ({ apiUrl }) => {
+        const error = await failure(pull([], apiUrl, builder))
+
+        expect(error.stderr).toContain('tracks files you have locally but are not in git: local.env')
+        expect(await readFile(join(builder.directory, 'local.env'), 'utf8')).toBe('TOKEN=local-secret\n')
+        expect(await git(builder.directory, ['branch', '--show-current'])).toBe('main')
+        expect(await git(builder.directory, ['branch', '--list', 'agents/*'])).toBe('')
+      })
+    })
+  })
+
+  test('ignores git variables that point at another repository', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      const { base, diff } = await setUpRepo(builder.directory)
+      const other = join(builder.directory, '..', 'other-repo')
+      await execa('git', ['init', '--quiet', other])
+
+      await withMockApi(routesFor({ ...mockAgentRunner, sha: base }, diff), async ({ apiUrl }) => {
+        await pull([], apiUrl, builder, { ...gitEnv, GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other })
+
+        expect(await git(builder.directory, ['branch', '--show-current'])).toBe('agents/agent_runner_id')
+        await expect(
+          execa('git', ['rev-parse', '--verify', 'agents/agent_runner_id'], { cwd: other }),
+        ).rejects.toThrow()
       })
     })
   })

@@ -8,6 +8,7 @@ import {
   formatPendingInteraction,
   formatSessionOutcome,
   formatStep,
+  shellQuote,
 } from '../../../../src/commands/agents/output.js'
 import type { PendingInteraction } from '../../../../src/commands/agents/runs.js'
 import type { AgentRunnerSession } from '../../../../src/commands/agents/types.js'
@@ -85,7 +86,7 @@ describe('formatPendingInteraction', () => {
       '1. Which fields?\n     - Name and email: The minimum needed to reply\n     - Name, email and message',
     )
     expect(output).toContain('2. Anything else?')
-    expect(output).toContain('netlify agents:answer run_1 "Name and email" "…"')
+    expect(output).toContain("netlify agents:answer run_1 'Name and email' '…'")
   })
 
   test('explains that other interactions can only be skipped', () => {
@@ -93,6 +94,15 @@ describe('formatPendingInteraction', () => {
 
     expect(output).toContain('waiting on a setup request')
     expect(output).toContain('netlify agents:answer run_1 --skip')
+  })
+})
+
+describe('shellQuote', () => {
+  test('leaves plain words alone and single-quotes everything else', () => {
+    expect(shellQuote('yes')).toBe('yes')
+    expect(shellQuote('Name and email')).toBe("'Name and email'")
+    expect(shellQuote('$HOME')).toBe("'$HOME'")
+    expect(shellQuote("it's")).toBe("'it'\\''s'")
   })
 })
 

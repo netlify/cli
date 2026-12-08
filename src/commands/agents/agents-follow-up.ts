@@ -67,8 +67,9 @@ export const agentsFollowUp = async (
     )
   }
 
-  agent ??= latest?.agent_config?.agent
-  const model = options.model ?? (options.agent ? undefined : latest?.agent_config?.model)
+  const previousAgent = latest?.agent_config?.agent
+  agent ??= previousAgent
+  const model = options.model ?? (agent === previousAgent ? latest?.agent_config?.model : undefined)
 
   let session: AgentRunnerSession
   try {

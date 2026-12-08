@@ -1,3 +1,7 @@
+import type { Agent } from 'node:http'
+
+import fetch, { type Response } from 'node-fetch'
+
 import type { NetlifyOptions } from '../types.js'
 import { STOPPED_SESSION_STATES } from './constants.js'
 import type {
@@ -43,8 +47,12 @@ const isResumingFrom = (session: AgentRunnerSession, answeredRefId: string | und
 }
 
 export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 'apiOpts'>) => {
+  // The proxy agent is set at runtime but missing from the options type.
+  const { agent } = apiOpts as { agent?: Agent }
+
   const fetchRaw = async (path: string): Promise<Response> => {
     const response = await fetch(`${api.basePath}${path}`, {
+      agent,
       headers: { Authorization: `Bearer ${api.accessToken ?? ''}`, 'User-Agent': apiOpts.userAgent },
     })
     if (!response.ok && response.status !== 404) {

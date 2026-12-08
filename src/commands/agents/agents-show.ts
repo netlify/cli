@@ -4,10 +4,12 @@ import { chalk, logAndThrowError, log, logJson } from '../../utils/command-helpe
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentRunner, AgentRunnerSession } from './types.js'
+import { shellQuote } from './output.js'
 import { formatDate, formatDuration, formatStatus, getAgentName } from './utils.js'
 
 interface AgentShowOptions extends OptionValues {
   json?: boolean
+  project?: string
 }
 
 export const agentsShow = async (id: string, options: AgentShowOptions, command: BaseCommand) => {
@@ -151,20 +153,22 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
 
     log(``)
     log(chalk.bold('Actions:'))
+    const project = options.project ? ` --project ${shellQuote(options.project)}` : ''
+    const run = (subcommand: string, rest = '') => `netlify agents:${subcommand} ${agentRunner.id}${rest}${project}`
 
     if (agentRunner.state === 'running' || agentRunner.state === 'new') {
-      log(`  Stop: ${chalk.cyan(`netlify agents:stop ${agentRunner.id}`)}`)
+      log(`  Stop: ${chalk.cyan(run('stop'))}`)
     }
 
-    log(`  Activity: ${chalk.cyan(`netlify agents:logs ${agentRunner.id}`)}`)
+    log(`  Activity: ${chalk.cyan(run('logs'))}`)
     if (sessions?.[0]?.state === 'await_input') {
-      log(`  Answer the agent: ${chalk.cyan(`netlify agents:answer ${agentRunner.id}`)}`)
+      log(`  Answer the agent: ${chalk.cyan(run('answer'))}`)
     }
     if (agentRunner.has_result_diff) {
-      log(`  Changes: ${chalk.cyan(`netlify agents:diff ${agentRunner.id}`)}`)
-      log(`  Continue locally: ${chalk.cyan(`netlify agents:pull ${agentRunner.id}`)}`)
+      log(`  Changes: ${chalk.cyan(run('diff'))}`)
+      log(`  Continue locally: ${chalk.cyan(run('pull'))}`)
     }
-    log(`  Send more work: ${chalk.cyan(`netlify agents:follow-up ${agentRunner.id} "…"`)}`)
+    log(`  Send more work: ${chalk.cyan(run('follow-up', ' "…"'))}`)
 
     log(
       `  View in browser: ${chalk.blue(

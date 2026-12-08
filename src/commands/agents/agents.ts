@@ -177,7 +177,7 @@ Prints the whole run's changes, or one session's with --session. Output is a pla
     .argument('<id>', 'agent run ID')
     .description(
       `Continue an agent run locally
-Creates a git branch from the commit the run started on, commits the run's changes to it, and writes the run's history (prompts, answers to the agent's questions, and results) to .netlify/agent-runs/<id>.md for your local agent to read.`,
+Creates a git branch from the commit the run started on and commits the run's changes to it. If that commit is not in your repository, the branch starts from your current HEAD instead.`,
     )
     .option('-b, --branch <branch>', 'name of the branch to create (default: agents/<id>)')
     .option('--session <session>', 'pull the run as it was after this session')

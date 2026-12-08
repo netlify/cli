@@ -253,4 +253,26 @@ describe('agents:show command', () => {
       })
     })
   })
+
+  test('keeps --project in the suggested commands', async (t) => {
+    const routes = [
+      ...baseRoutes,
+      { path: 'agent_runners/test_id', response: mockAgentRunner },
+      { path: 'agent_runners/test_id/sessions', response: [] },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output = (await callCli(
+          ['agents:show', 'test_id', '--project', 'site_id'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(output).toContain('netlify agents:logs agent_runner_id --project site_id')
+        expect(output).toContain('netlify agents:follow-up agent_runner_id "…" --project site_id')
+      })
+    })
+  })
 })

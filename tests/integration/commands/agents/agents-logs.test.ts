@@ -96,7 +96,7 @@ describe('agents:logs command', () => {
 
         expect(error.exitCode).toBe(4)
         expect(error.stdout).toContain('Which fields should the contact form have?')
-        expect(error.stdout).toContain('netlify agents:answer agent_runner_id "Name and email"')
+        expect(error.stdout).toContain("netlify agents:answer agent_runner_id 'Name and email'")
         expect(error.stdout.match(/Configuring environment/g)).toHaveLength(1)
       })
     })

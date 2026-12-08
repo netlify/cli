@@ -134,6 +134,24 @@ describe('agents:follow-up command', () => {
     })
   })
 
+  test('keeps the previous model when the same agent is passed again', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(mockSessionDone), async ({ apiUrl, requests }) => {
+        await callCli(
+          ['agents:follow-up', 'agent_runner_id', 'Add a footer', '--agent', 'claude'],
+          getCLIOptions({ apiUrl, builder }),
+        )
+
+        expect(createRequests(requests)[0].body).toEqual({
+          prompt: 'Add a footer',
+          agent: 'claude',
+          model: 'claude-opus-5-5',
+        })
+      })
+    })
+  })
+
   test('rejects an unknown agent', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
