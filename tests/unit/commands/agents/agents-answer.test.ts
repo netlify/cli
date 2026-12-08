@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type BaseCommand from '../../../../src/commands/base-command.js'
 import { agentsAnswer } from '../../../../src/commands/agents/agents-answer.js'
@@ -37,6 +37,10 @@ describe('agents:answer prompts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   test('offers the options plus free text, and sends every answer in order', async () => {

@@ -87,7 +87,7 @@ describe('runs client', () => {
     })
 
     test('returns an empty diff for a run without changes, and fails for an unknown run', async () => {
-      fetchMock.mockResolvedValue(new Response('{}', { status: 404 }))
+      fetchMock.mockImplementation(() => Promise.resolve(new Response('{}', { status: 404 })))
       expect(await createClient(api).getRunDiff('run_1')).toBe('')
 
       api.getAgentRunner.mockRejectedValue(notFound())

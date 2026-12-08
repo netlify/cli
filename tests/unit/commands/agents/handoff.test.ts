@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+
 import { describe, expect, test } from 'vitest'
 
 import { handoffPath, renderHandoff } from '../../../../src/commands/agents/handoff.js'
@@ -93,6 +95,6 @@ describe('renderHandoff', () => {
 
 describe('handoffPath', () => {
   test('lives under .netlify/agent-runs', () => {
-    expect(handoffPath('/repo', 'run_1')).toBe('/repo/.netlify/agent-runs/run_1.md')
+    expect(handoffPath('/repo', 'run_1')).toBe(join('/repo', '.netlify', 'agent-runs', 'run_1.md'))
   })
 })
