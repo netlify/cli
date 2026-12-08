@@ -1,4 +1,4 @@
-import type { OptionValues } from 'commander'
+import { Option, type OptionValues } from 'commander'
 
 import { chalk } from '../../utils/command-helpers.js'
 import requiresSiteInfoWithProject from '../../utils/hooks/requires-site-info-with-project.js'
@@ -75,6 +75,128 @@ export const createAgentsCommand = (program: BaseCommand) => {
       await agentsStop(id, options, command)
     })
 
+  program
+    .command('agents:logs')
+    .argument('<id>', 'agent run ID')
+    .description(
+      `Show what the agent did, command by command
+Prints the activity log of the run's latest session (or --session). With --follow, streams new steps until the agent stops. Exits 0 when the agent finished, 4 when it is waiting for an answer, and 1 when it failed or was stopped.`,
+    )
+    .option('--session <session>', 'session ID (defaults to the latest session)')
+    .option('-f, --follow', 'keep streaming until the agent stops')
+    .option('--full', 'show complete command output instead of the first lines')
+    .option('--json', 'output as JSON (newline-delimited when following)')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow',
+      'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b --full',
+    ])
+    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+      const { agentsLogs } = await import('./agents-logs.js')
+      await agentsLogs(id, options, command)
+    })
+
+  program
+    .command('agents:answer')
+    .argument('<id>', 'agent run ID')
+    .argument('[answers...]', 'one answer per question, in order ("-" skips a question)')
+    .description(
+      `Answer the questions an agent is waiting on
+Without answers, prompts for them interactively; in a non-interactive shell it prints the questions and exits 4. For a multi-select question, pass a JSON array such as '["A","B"]'.`,
+    )
+    .option('--session <session>', 'session ID (defaults to the latest session)')
+    .option('--skip', 'skip the questions and let the agent decide')
+    .option('--instruction <instruction>', 'guidance for the agent when skipping')
+    .option('-w, --wait', 'follow the agent until it stops again')
+    .option('--json', 'output result as JSON')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:answer 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:answer 60c7c3b3e7b4a0001f5e4b3a "Create a menu page" "Email signup form" --wait',
+      'netlify agents:answer 60c7c3b3e7b4a0001f5e4b3a --skip --instruction "Use your best judgement"',
+    ])
+    .action(async (id: string, answers: string[], options: OptionValues, command: BaseCommand) => {
+      const { agentsAnswer } = await import('./agents-answer.js')
+      await agentsAnswer(id, answers, options, command)
+    })
+
+  program
+    .command('agents:follow-up')
+    .alias('agents:continue')
+    .argument('<id>', 'agent run ID')
+    .argument('[prompt]', 'what the agent should do next')
+    .description(
+      `Send an agent run more work
+Starts a new session on the run with the same agent and model as the last one, unless overridden.`,
+    )
+    .option('-p, --prompt <prompt>', 'agent prompt')
+    .option('-a, --agent <agent>', 'agent type (claude, codex, antigravity)')
+    .option('-m, --model <model>', 'model to use for the agent')
+    .option('--ask', 'ask a question without letting the agent change files')
+    .option('-w, --wait', 'follow the agent until it stops')
+    .option('--full', 'with --wait, show complete command output')
+    .option('--json', 'output result as JSON')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:follow-up 60c7c3b3e7b4a0001f5e4b3a "Also add a footer"',
+      'netlify agents:follow-up 60c7c3b3e7b4a0001f5e4b3a "Add tests" --wait',
+      'netlify agents:continue 60c7c3b3e7b4a0001f5e4b3a --ask "Which files did you change and why?"',
+    ])
+    .action(async (id: string, prompt: string | undefined, options: OptionValues, command: BaseCommand) => {
+      const { agentsFollowUp } = await import('./agents-follow-up.js')
+      await agentsFollowUp(id, prompt, options, command)
+    })
+
+  program
+    .command('agents:diff')
+    .argument('<id>', 'agent run ID')
+    .description(
+      `Print the changes an agent run made as a patch
+Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply.`,
+    )
+    .option('--session <session>', 'only the changes made in this session')
+    .option('--json', 'output result as JSON')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b',
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way',
+    ])
+    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+      const { agentsDiff } = await import('./agents-diff.js')
+      await agentsDiff(id, options, command)
+    })
+
+  program
+    .command('agents:pull')
+    .argument('<id>', 'agent run ID')
+    .description(
+      `Continue an agent run locally
+Creates a git branch from the commit the run (or --session) started on, fetching it from origin if needed, and commits the run's changes to it. If that commit cannot be found, the branch starts from your current HEAD instead.`,
+    )
+    .option('-b, --branch <branch>', 'name of the branch to create (default: agents/<id>)')
+    .option('--session <session>', 'pull the run as it was after this session')
+    .addOption(
+      new Option('--exclude <path...>', 'leave these files out of the applied changes (git apply --exclude patterns)'),
+    )
+    .option('--no-commit', 'stage the changes on the new branch without committing them')
+    .option('--json', 'output result as JSON')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a --branch contact-page --exclude netlify.toml',
+    ])
+    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+      const { agentsPull } = await import('./agents-pull.js')
+      await agentsPull(id, options, command)
+    })
+
   const name = chalk.greenBright('`agents`')
 
   return program
@@ -83,12 +205,14 @@ export const createAgentsCommand = (program: BaseCommand) => {
       `Manage Netlify AI agent tasks
 The ${name} command will help you run AI agents on your Netlify sites to automate development tasks
 
-Note: Agent tasks execute remotely on Netlify infrastructure, not locally.`,
+Note: Agent tasks execute remotely on Netlify infrastructure, not locally. Use agents:logs, agents:answer and agents:follow-up to work with a run from here, and agents:pull to continue it locally.`,
     )
     .addExamples([
       'netlify agents:create --prompt "Add a contact form"',
       'netlify agents:list --status running',
       'netlify agents:show 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow',
+      'netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a',
     ])
     .action(agents)
 }
