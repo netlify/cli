@@ -77,61 +77,21 @@ beforeEach(() => {
 })
 
 describe('logout', () => {
-  test('keeps every saved token by default so `netlify switch` still works', async () => {
-    const config = threeAccounts()
-
-    await runLogout({}, config)
-
-    expect(config.data.userId).toBeNull()
-    expect(Object.keys(config.data.users as Tree)).toEqual(['user-1', 'user-2', 'user-3'])
-    expect(mocks.deleteTokenFromKeychain).not.toHaveBeenCalled()
-  })
-
-  test('warns that a plaintext token is still on disk and how to delete it', async () => {
-    mocks.getToken.mockResolvedValue(['plain-1', 'config'])
-    const config = createConfig({
-      userId: 'user-1',
-      users: { 'user-1': { id: 'user-1', auth: { token: 'plain-1' } } },
-    })
-
-    await runLogout({}, config)
-
-    expect(output()).toContain('Warning: Your auth token is still stored in plaintext')
-    expect(output()).toContain('run netlify switch to select this account again, then run netlify logout --forget')
-  })
-
-  test('mentions that a keychain token is kept and how to delete it', async () => {
-    await runLogout({}, threeAccounts())
-
-    expect(output()).not.toContain('Warning')
-    expect(output()).toContain('still saved in your keychain')
-    expect(output()).toContain(
-      'run netlify switch --email one@example.com to select this account again, then run netlify logout --forget',
-    )
-  })
-
   describe('when the keychain is locked and the token cannot be read', () => {
     beforeEach(() => {
       mocks.getToken.mockResolvedValue([undefined, 'not found'])
     })
 
-    test('still logs the selected account out', async () => {
+    test('still logs the selected account out and deletes its token', async () => {
       const config = threeAccounts()
 
       await runLogout({}, config)
 
       expect(config.data.userId).toBeNull()
-      expect(output()).not.toContain('Already logged out')
-      expect(output()).toContain('Logging you out')
-    })
-
-    test('still deletes the token with --forget', async () => {
-      const config = threeAccounts()
-
-      await runLogout({ forget: true }, config)
-
       expect(mocks.deleteTokenFromKeychain).toHaveBeenCalledExactlyOnceWith('user-1')
       expect(config.get('users.user-1')).toBeUndefined()
+      expect(output()).not.toContain('Already logged out')
+      expect(output()).toContain('Logging you out')
     })
 
     test('says already logged out when the selected account is not saved', async () => {
@@ -142,17 +102,11 @@ describe('logout', () => {
     })
   })
 
-  test('does not mention a kept token after --forget', async () => {
-    await runLogout({ forget: true }, threeAccounts())
-
-    expect(output()).not.toContain('still saved in your keychain')
-  })
-
-  describe('--forget', () => {
+  describe("deleting the current account's token", () => {
     test("deletes only the current account's token and lists the accounts that still have one", async () => {
       const config = threeAccounts()
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(mocks.deleteTokenFromKeychain).toHaveBeenCalledExactlyOnceWith('user-1')
       expect(config.data.userId).toBeNull()
@@ -169,7 +123,7 @@ describe('logout', () => {
       const config = threeAccounts()
       config.set('userId', null)
 
-      await expect(runLogout({ forget: true }, config)).rejects.toThrow('exit(0)')
+      await expect(runLogout({}, config)).rejects.toThrow('exit(0)')
 
       expect(output()).toContain('Already logged out')
       expect(output()).toContain('3 accounts on this device still have saved auth tokens')
@@ -183,7 +137,7 @@ describe('logout', () => {
         users: { 'user-1': { id: 'user-1', auth: { token: 'plain-1' } } },
       })
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(mocks.deleteTokenFromKeychain).toHaveBeenCalledExactlyOnceWith('user-1')
       expect(config.data.users).toEqual({})
@@ -197,7 +151,7 @@ describe('logout', () => {
         users: { 'user-1': { id: 'user-1', auth: { token: 'plain-1', keychainCopy: true } } },
       })
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(mocks.deleteTokenFromKeychain).toHaveBeenCalledExactlyOnceWith('user-1')
       expect(config.data.users).toEqual({})
@@ -210,7 +164,7 @@ describe('logout', () => {
         users: { 'user-1': { id: 'user-1', auth: { token: 'plain-1', keychainCopy: true } } },
       })
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(config.get('users.user-1.auth')).toEqual({ keychainCopy: true })
       expect(output()).toContain('Keychain is locked')
@@ -221,11 +175,11 @@ describe('logout', () => {
       mocks.deleteTokenFromKeychain.mockResolvedValue({ status: 'error', error: new Error('Keychain is locked') })
       const config = threeAccounts()
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(config.get('users.user-1')).toBeDefined()
       expect(output()).toContain('Keychain is locked')
-      expect(output()).toContain('netlify logout --forget')
+      expect(output()).toContain('run netlify switch to select the account and netlify logout again')
       expect(output()).not.toContain('Deleted the saved auth token')
     })
 
@@ -233,7 +187,7 @@ describe('logout', () => {
       mocks.deleteTokenFromKeychain.mockResolvedValue({ status: 'error', error: new Error('Keychain is locked') })
       const config = threeAccounts()
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       const remainingWarning = mocks.output.find((line) => line.includes('still have saved auth tokens')) ?? ''
       expect(remainingWarning).toContain('2 other accounts')
@@ -249,7 +203,7 @@ describe('logout', () => {
         users: { 'user-1': { id: 'user-1', email: 'one@example.com', auth: { token: 'plain-1' } } },
       })
 
-      await runLogout({ forget: true }, config)
+      await runLogout({}, config)
 
       expect(config.data.users).toEqual({})
       expect(output()).not.toContain('Deleted the saved auth token')

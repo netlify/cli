@@ -215,9 +215,10 @@ export async function storeToken(
   { userId, name, email, accessToken }: { userId: string; name?: string; email?: string; accessToken: string },
 ): Promise<void> {
   globalConfig.set('userId', userId)
-  const previous = globalConfig.get(`users.${userId}`) as (StoredUser & Record<string, unknown>) | undefined
   const mode = await writeAuthTokenForStorage(userId, accessToken)
 
+  // Read after the write: a keychain dialog can take a while, and another CLI process may update this account meanwhile
+  const previous = globalConfig.get(`users.${userId}`) as (StoredUser & Record<string, unknown>) | undefined
   const userData = deepMerge(previous, {
     id: userId,
     name,

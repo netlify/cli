@@ -114,7 +114,7 @@ ${accountList}
 To move a token to your keychain, open an interactive terminal, ${selectStep}, then run ${cmd(
       'netlify status',
     )} and accept the prompt.
-If you aren't asked because you declined before, run ${cmd('netlify logout --forget')} and then ${cmd(
+If you aren't asked because you declined before, run ${cmd('netlify logout')} and then ${cmd(
       'netlify login',
     )} in that terminal instead.`,
   )

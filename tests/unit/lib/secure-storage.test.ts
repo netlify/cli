@@ -303,7 +303,7 @@ describe('warnAboutPlaintextAccounts', () => {
 
     const [message] = mocks.warn.mock.calls[0] as [string]
     expect(message).toContain("If you aren't asked")
-    expect(message).toContain('netlify logout --forget')
+    expect(message).toContain('run netlify logout and then netlify login')
     expect(message).toContain('netlify login')
   })
 

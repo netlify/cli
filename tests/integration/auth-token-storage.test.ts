@@ -370,11 +370,11 @@ describe('migration prompt interactive flow', () => {
     },
   )
 
-  test('`logout --forget` deletes a plaintext token from the config file', async () => {
+  test('`logout` deletes a plaintext token from the config file', async () => {
     await writeLegacyTokenToConfig(configDir, user.id, 'plain-tok')
 
     await withMockApi(routes, async ({ apiUrl }) => {
-      const stdout = (await callCli(['logout', '--forget'], {
+      const stdout = (await callCli(['logout'], {
         env: isolatedEnv(apiUrl),
         extendEnv: false,
       })) as string
@@ -386,7 +386,7 @@ describe('migration prompt interactive flow', () => {
     })
   })
 
-  test.runIf(keychainReady)('`logout --forget` deletes a token from the keychain', async () => {
+  test.runIf(keychainReady)('`logout` deletes a token from the keychain', async () => {
     accountsToCleanup.push(user.id)
     await mkdir(configDir, { recursive: true })
     const config: StoredConfig = {
@@ -399,7 +399,7 @@ describe('migration prompt interactive flow', () => {
     await writeKeychainEntry(tmpHome, user.id, 'keychain-tok')
 
     await withMockApi(routes, async ({ apiUrl }) => {
-      await callCli(['logout', '--forget'], { env: isolatedEnv(apiUrl, { TESTING_PROMPTS: 'true' }), extendEnv: false })
+      await callCli(['logout'], { env: isolatedEnv(apiUrl, { TESTING_PROMPTS: 'true' }), extendEnv: false })
 
       expect(await readKeychainEntry(tmpHome, user.id)).toBeNull()
       expect((await readConfig(configDir)).users).toEqual({})

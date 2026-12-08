@@ -54,6 +54,18 @@ describe('storeToken', () => {
     expect(userIdDuringWrite).toBe('user-1')
   })
 
+  test('keeps account changes another process makes while the keychain write is waiting', async () => {
+    const globalConfig = createGlobalConfig({ userId: 'user-1', users: { 'user-1': { id: 'user-1', auth: {} } } })
+    mocks.writeAuthTokenForStorage.mockImplementation(() => {
+      globalConfig.set('users.user-1', { id: 'user-1', auth: { github: { user: 'gh-user', token: 'gh-tok' } } })
+      return Promise.resolve('keychain')
+    })
+
+    await storeToken(globalConfig, { userId: 'user-1', accessToken: 'new-token' })
+
+    expect(globalConfig.get('users.user-1.auth.github')).toEqual({ user: 'gh-user', token: 'gh-tok' })
+  })
+
   test('writes the token to the config file when falling back to legacy storage', async () => {
     mocks.writeAuthTokenForStorage.mockResolvedValue('legacy')
     const globalConfig = createGlobalConfig(userWithPlaintextToken)
