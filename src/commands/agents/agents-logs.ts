@@ -24,7 +24,7 @@ export const printSteps = (
 ) => {
   steps.forEach((step, index) => {
     if (json) {
-      writeJsonLine({ type: 'step', session_id: session.id, index: offset + index, ...step })
+      writeJsonLine({ type: 'step', session_id: session.id, index: offset + index, step })
     } else {
       log(formatStep(step, { full }))
     }

@@ -130,6 +130,12 @@ describe('agents:logs command', () => {
         const lines = output.split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
 
         expect(lines.filter((line) => line.type === 'step').map((line) => line.index)).toEqual([0, 1, 2, 3])
+        expect(lines[0]).toEqual({
+          type: 'step',
+          session_id: 'session_done',
+          index: 0,
+          step: { title: 'Environment ready', category: 'environment', type: 'ready' },
+        })
         expect(lines.at(-1)).toEqual({
           type: 'stopped',
           session_id: 'session_done',

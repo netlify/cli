@@ -76,7 +76,7 @@ export const mockAgentSession = {
 }
 
 export const mockStepsDone = [
-  { title: 'Configuring environment', category: 'environment' },
+  { title: 'Environment ready', category: 'environment', type: 'ready' },
   { title: 'Run command `cat index.html`', message: '```\n<!doctype html>\n```', category: 'run-command' },
   { message: 'Adding the contact page now.', category: 'agent-message' },
   { title: 'Deploying preview', category: 'deployment' },
