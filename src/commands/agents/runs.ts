@@ -119,7 +119,7 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     }
   }
 
-  // Undocumented in the public OpenAPI spec; the web UI uses it for per-session changes.
+  // Not in the public OpenAPI spec yet.
   const getSessionDiff = async (id: string, sessionId: string, kind: 'result' | 'cumulative'): Promise<string> => {
     const response = await fetchRaw(`/agent_runners/${id}/sessions/${sessionId}/diff/${kind}`)
     if (response.status === 404) {
