@@ -48,6 +48,17 @@ describe('agents:answer command', () => {
     })
   })
 
+  test('takes answers that look like options after --', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(mockSessionAwaitingInput), async ({ apiUrl, requests }) => {
+        await callCli(['agents:answer', 'agent_runner_id', '--', '--skip'], getCLIOptions({ apiUrl, builder }))
+
+        expect(answerRequests(requests)[0].body).toEqual({ refId: 'ref_1', response: ['--skip'] })
+      })
+    })
+  })
+
   test('skips with an instruction', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()

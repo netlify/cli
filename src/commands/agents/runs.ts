@@ -10,6 +10,7 @@ import type {
   AgentRunnerQuestion,
   AgentRunnerSession,
   AgentRunnerSessionStep,
+  StepsCursor,
 } from './types.js'
 
 const DIFF_PAGE_SIZE = 100
@@ -81,6 +82,20 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
       agent_runner_session_id: sessionId,
     })) as unknown as AgentRunnerSession
 
+  // The OpenAPI client drops the cursor parameters, so later polls go through fetch.
+  const getSessionAfter = async (id: string, sessionId: string, cursor?: StepsCursor): Promise<AgentRunnerSession> => {
+    if (!cursor) return getSession(id, sessionId)
+    const query = new URLSearchParams({
+      after_step_index: cursor.after_step_index.toString(),
+      after_step_digest: cursor.after_step_digest,
+    })
+    const response = await fetchRaw(`/agent_runners/${id}/sessions/${sessionId}?${query.toString()}`)
+    if (response.status === 404) {
+      throw Object.assign(new Error(`Agent run session not found: ${sessionId}`), { status: 404 })
+    }
+    return (await response.json()) as AgentRunnerSession
+  }
+
   const listSessions = async (id: string): Promise<AgentRunnerSession[]> => {
     const sessions: AgentRunnerSession[] = []
     for (let page = 1; ; page++) {
@@ -140,7 +155,7 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
   const followSession = async (
     id: string,
     sessionId: string,
-    onSteps: (steps: AgentRunnerSessionStep[], session: AgentRunnerSession) => void,
+    onSteps: (steps: AgentRunnerSessionStep[], session: AgentRunnerSession, startIndex: number) => void,
     {
       intervalMs = FOLLOW_INTERVAL_MS,
       printed = 0,
@@ -148,14 +163,18 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     }: { intervalMs?: number; printed?: number; answeredRefId?: string } = {},
   ): Promise<AgentRunnerSession> => {
     let seen = printed
+    let cursor: StepsCursor | undefined
     for (;;) {
-      const session = await getSession(id, sessionId)
+      const session = await getSessionAfter(id, sessionId, cursor)
       const steps = session.steps ?? []
-      if (steps.length < seen) seen = 0
-      if (steps.length > seen) {
-        onSteps(steps.slice(seen), session)
-        seen = steps.length
+      const start = session.steps_start_index ?? 0
+      if (session.steps_reset || start + steps.length < seen) seen = start
+      const fresh = steps.slice(Math.max(seen - start, 0))
+      if (fresh.length > 0) {
+        onSteps(fresh, session, Math.max(seen, start))
+        seen = start + steps.length
       }
+      cursor = session.steps_cursor ?? cursor
       if (isStopped(session) && !isResumingFrom(session, answeredRefId)) return session
       await new Promise((resolve) => setTimeout(resolve, intervalMs))
     }

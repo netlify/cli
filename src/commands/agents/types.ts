@@ -55,6 +55,11 @@ export interface AgentRunnerInteraction {
   instruction?: string
 }
 
+export interface StepsCursor {
+  after_step_index: number
+  after_step_digest: string
+}
+
 export interface AgentRunnerSession {
   id: string
   agent_runner_id: string
@@ -73,6 +78,10 @@ export interface AgentRunnerSession {
   deploy_url?: string
   steps?: AgentRunnerSessionStep[]
   steps_count?: number
+  steps_start_index?: number
+  steps_reset?: boolean
+  steps_cursor?: StepsCursor | null
+  base_sha?: string
   interactions?: Record<string, AgentRunnerInteraction>
   interrupt_reason?: string | null
   credit_limit_exceeded?: boolean

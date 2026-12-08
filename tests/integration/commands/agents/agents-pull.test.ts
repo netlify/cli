@@ -153,10 +153,15 @@ describe('agents:pull command', () => {
     })
   })
 
-  test('--session pulls the code as it was after that session', async (t) => {
+  test('--session pulls the code as it was after that session, from the commit the session started on', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       const { base, diff } = await setUpRepo(builder.directory)
+      await writeFile(join(builder.directory, 'about.html'), '<h1>About</h1>\n')
+      await git(builder.directory, ['add', '--all'])
+      await git(builder.directory, ['commit', '--quiet', '--message', 'Synced later'])
+      const synced = await git(builder.directory, ['rev-parse', 'HEAD'])
+      const session = { ...mockSessionDone, base_sha: base }
       const later = {
         ...mockSessionDone,
         id: 'session_later',
@@ -164,7 +169,7 @@ describe('agents:pull command', () => {
         prompt: 'Add a footer',
       }
       const routes = [
-        ...routesFor({ ...mockAgentRunner, sha: base }, 'unused', [mockSessionDone, later]),
+        ...routesFor({ ...mockAgentRunner, sha: synced }, 'unused', [session, later]),
         {
           path: 'agent_runners/agent_runner_id/sessions/:session/diff/cumulative',
           response: (_req: unknown, res: { type: (type: string) => { send: (body: string) => void } }) => {
@@ -175,9 +180,11 @@ describe('agents:pull command', () => {
 
       await withMockApi(routes, async ({ apiUrl, requests }) => {
         const result = JSON.parse((await pull(['--session', 'session_done', '--json'], apiUrl, builder)) as string) as {
+          base_sha: string
           files_changed: string[]
         }
 
+        expect(result.base_sha).toBe(base)
         expect(result.files_changed).toEqual(['contact.html', 'index.html'])
         expect(requests.some((request) => request.path.endsWith('/sessions/session_done/diff/cumulative'))).toBe(true)
         expect(requests.some((request) => request.path.endsWith('/agent_runners/agent_runner_id/diff'))).toBe(false)

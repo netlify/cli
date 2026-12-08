@@ -261,7 +261,7 @@ netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b 
 ## `agents:pull`
 
 Continue an agent run locally
-Creates a git branch from the commit the run started on and commits the run's changes to it. If that commit is not in your repository, the branch starts from your current HEAD instead.
+Creates a git branch from the commit the run (or --session) started on, fetching it from origin if needed, and commits the run's changes to it. If that commit cannot be found, the branch starts from your current HEAD instead.
 
 **Usage**
 

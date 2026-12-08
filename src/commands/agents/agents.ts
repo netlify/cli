@@ -177,7 +177,7 @@ Prints the whole run's changes, or one session's with --session. Output is a pla
     .argument('<id>', 'agent run ID')
     .description(
       `Continue an agent run locally
-Creates a git branch from the commit the run started on and commits the run's changes to it. If that commit is not in your repository, the branch starts from your current HEAD instead.`,
+Creates a git branch from the commit the run (or --session) started on, fetching it from origin if needed, and commits the run's changes to it. If that commit cannot be found, the branch starts from your current HEAD instead.`,
     )
     .option('-b, --branch <branch>', 'name of the branch to create (default: agents/<id>)')
     .option('--session <session>', 'pull the run as it was after this session')

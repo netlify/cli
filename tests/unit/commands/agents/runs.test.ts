@@ -203,6 +203,49 @@ describe('runs client', () => {
       expect(final.state).toBe('done')
     })
 
+    test('asks only for steps after the cursor, and prints everything again when the server resets', async () => {
+      api.getAgentRunnerSession.mockResolvedValueOnce(
+        session({ steps: [step('a'), step('b')], steps_cursor: { after_step_index: 1, after_step_digest: 'd1' } }),
+      )
+      fetchMock
+        .mockResolvedValueOnce(
+          textResponse(
+            JSON.stringify(
+              session({
+                steps: [step('c')],
+                steps_start_index: 2,
+                steps_cursor: { after_step_index: 2, after_step_digest: 'd2' },
+              }),
+            ),
+          ),
+        )
+        .mockResolvedValueOnce(
+          textResponse(
+            JSON.stringify(
+              session({ state: 'done', steps: [step('x'), step('y')], steps_start_index: 0, steps_reset: true }),
+            ),
+          ),
+        )
+      const batches: [string[], number][] = []
+
+      await createClient(api).followSession(
+        'run_1',
+        'session_1',
+        (steps, _session, startIndex) => batches.push([steps.map((entry) => entry.title ?? ''), startIndex]),
+        { intervalMs: 1 },
+      )
+
+      expect(batches).toEqual([
+        [['a', 'b'], 0],
+        [['c'], 2],
+        [['x', 'y'], 0],
+      ])
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        'https://api.example/api/v1/agent_runners/run_1/sessions/session_1?after_step_index=1&after_step_digest=d1',
+        'https://api.example/api/v1/agent_runners/run_1/sessions/session_1?after_step_index=2&after_step_digest=d2',
+      ])
+    })
+
     test('starts over when the log is reset', async () => {
       const { batches } = await follow([
         session({ steps: [step('a'), step('b')] }),

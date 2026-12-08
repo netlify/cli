@@ -31,8 +31,12 @@ export const formatStep = (step: AgentRunnerSessionStep, { full = false }: { ful
   return `${header}\n${chalk.dim(indent(body))}`
 }
 
-export const shellQuote = (value: string) =>
-  /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+// Double quotes read the same in POSIX shells, PowerShell and Command Prompt when nothing inside them expands.
+export const shellQuote = (value: string) => {
+  if (/^[\w@+=:,./-]+$/.test(value)) return value
+  if (!/["$`\\!%]/.test(value)) return `"${value}"`
+  return `'${value.replaceAll("'", `'\\''`)}'`
+}
 
 export const formatPendingInteraction = (pending: PendingInteraction, runId: string): string => {
   const lines: string[] = []
@@ -48,7 +52,9 @@ export const formatPendingInteraction = (pending: PendingInteraction, runId: str
       lines.push(`     - ${option.label}${option.description ? chalk.dim(`: ${option.description}`) : ''}`)
     }
   })
-  const example = pending.questions.map((question) => shellQuote(question.options?.[0]?.label ?? '…')).join(' ')
+  const answers = pending.questions.map((question) => question.options?.[0]?.label ?? '…')
+  const separator = answers.some((answer) => answer.startsWith('-')) ? '-- ' : ''
+  const example = `${separator}${answers.map(shellQuote).join(' ')}`
   lines.push('')
   lines.push(`Answer with ${chalk.cyan(`netlify agents:answer ${runId} ${example}`)}`)
   return lines.join('\n')

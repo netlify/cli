@@ -125,14 +125,18 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
   }
 
   let runner: AgentRunner
+  let startSha: string | undefined
   let diff: string
   try {
     runner = await runs.getRun(id)
+    startSha = runner.sha
     if (options.session) {
-      const sessions = await runs.listSessions(id)
-      if (!sessions.some((session) => session.id === options.session)) {
+      const session = (await runs.listSessions(id)).find(({ id: sessionId }) => sessionId === options.session)
+      if (!session) {
         return logAndThrowError(`Session ${options.session} is not part of agent run ${id}`)
       }
+      // The run's commit moves on git sync and merges; the session's diff is against the commit it started from.
+      startSha = session.base_sha ?? runner.sha
       diff = await runs.getSessionDiff(id, options.session, 'cumulative')
     } else {
       diff = await runs.getRunDiff(id)
@@ -148,7 +152,7 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
 
   const startBranch = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')
   const startRef = startBranch || (await git(repoRoot, ['rev-parse', 'HEAD']))
-  const { base, found: baseFound } = await resolveBase(repoRoot, runner.sha)
+  const { base, found: baseFound } = await resolveBase(repoRoot, startSha)
   const exclude = options.exclude ?? []
 
   const replaced = await filesTheSwitchWouldReplace(repoRoot, base)
@@ -229,7 +233,7 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
   }
   if (!baseFound) {
     warn(
-      `The commit this run started from${runner.sha ? ` (${runner.sha.slice(0, 12)})` : ''} is not in this repository, so the changes were applied on top of ${startRef}.`,
+      `The commit this run started from${startSha ? ` (${startSha.slice(0, 12)})` : ''} is not in this repository, so the changes were applied on top of ${startRef}.`,
     )
   }
   log(`${chalk.green('✓')} Pulled agent run ${chalk.cyan(id)} into branch ${chalk.cyan(branch)}`)
@@ -241,6 +245,10 @@ export const agentsPull = async (id: string, options: AgentPullOptions, command:
   log('')
   log(chalk.bold('Next:'))
   log(`  What the agent did: ${chalk.cyan(`netlify agents:logs ${id}`)}`)
-  log(`  Merge it:           ${chalk.cyan(`git switch ${startRef} && git merge ${branch}`)}`)
+  log(
+    startBranch
+      ? `  Merge it:           ${chalk.cyan(`git switch ${startBranch} && git merge ${branch}`)}`
+      : `  Merge it:           ${chalk.cyan(`git merge ${branch}`)} from the branch you want it on`,
+  )
   return result
 }

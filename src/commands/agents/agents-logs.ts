@@ -46,13 +46,11 @@ export const followAndReport = async (
     answeredRefId,
   }: { json?: boolean; full?: boolean; printed?: number; answeredRefId?: string },
 ): Promise<AgentRunnerSession> => {
-  let offset = printed
   const final = await runs.followSession(
     runId,
     session.id,
-    (steps, current) => {
+    (steps, current, offset) => {
       printSteps(steps, current, { json, full, offset })
-      offset += steps.length
     },
     { printed, answeredRefId },
   )

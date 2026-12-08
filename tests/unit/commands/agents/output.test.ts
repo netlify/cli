@@ -86,7 +86,21 @@ describe('formatPendingInteraction', () => {
       '1. Which fields?\n     - Name and email: The minimum needed to reply\n     - Name, email and message',
     )
     expect(output).toContain('2. Anything else?')
-    expect(output).toContain("netlify agents:answer run_1 'Name and email' '…'")
+    expect(output).toContain('netlify agents:answer run_1 "Name and email" "…"')
+  })
+
+  test('puts answers that look like options after --', () => {
+    const output = plain(
+      formatPendingInteraction(
+        pending({ type: 'question', status: 'pending' }, [
+          { question: 'Which flag?', options: [{ label: '--skip' }] },
+          { question: 'Anything else?' },
+        ]),
+        'run_1',
+      ),
+    )
+
+    expect(output).toContain('netlify agents:answer run_1 -- --skip "…"')
   })
 
   test('explains that other interactions can only be skipped', () => {
@@ -98,11 +112,12 @@ describe('formatPendingInteraction', () => {
 })
 
 describe('shellQuote', () => {
-  test('leaves plain words alone and single-quotes everything else', () => {
+  test('leaves plain words alone, double-quotes text that nothing expands, and single-quotes the rest', () => {
     expect(shellQuote('yes')).toBe('yes')
-    expect(shellQuote('Name and email')).toBe("'Name and email'")
+    expect(shellQuote('Name and email')).toBe('"Name and email"')
+    expect(shellQuote("it's")).toBe('"it\'s"')
     expect(shellQuote('$HOME')).toBe("'$HOME'")
-    expect(shellQuote("it's")).toBe("'it'\\''s'")
+    expect(shellQuote('Say "hi"')).toBe(`'Say "hi"'`)
   })
 })
 
