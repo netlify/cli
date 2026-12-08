@@ -9,7 +9,7 @@ interface AgentDiffOptions extends OptionValues {
   json?: boolean
 }
 
-const colorizeDiff = (diff: string) =>
+export const colorizeDiff = (diff: string) =>
   diff
     .split('\n')
     .map((line) => {

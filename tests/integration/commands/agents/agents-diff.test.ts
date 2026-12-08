@@ -109,4 +109,29 @@ describe('agents:diff command', () => {
       })
     })
   })
+
+  test('outputs the diff as JSON', async (t) => {
+    const routes = [
+      ...baseRoutes,
+      {
+        path: 'agent_runners/agent_runner_id/sessions/session_done/diff/result',
+        response: (_req: express.Request, res: express.Response) => {
+          res.type('text/plain').send(styleDiff)
+        },
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output: unknown = await callCli(
+          ['agents:diff', 'agent_runner_id', '--session', 'session_done', '--json'],
+          getCLIOptions({ apiUrl, builder }),
+          true,
+        )
+
+        expect(output).toEqual({ run_id: 'agent_runner_id', session_id: 'session_done', diff: styleDiff })
+      })
+    })
+  })
 })

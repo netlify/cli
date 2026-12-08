@@ -83,4 +83,69 @@ describe('agents:follow-up command', () => {
       })
     })
   })
+
+  test('--wait follows the new session until it finishes', async (t) => {
+    const routes = [
+      ...routesFor(mockSessionDone),
+      {
+        path: 'agent_runners/agent_runner_id/sessions/session_new',
+        response: { ...mockSessionDone, id: 'session_new' },
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output = (await callCli(
+          ['agents:follow-up', 'agent_runner_id', 'Add a footer', '--wait'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(output).toContain('Following the agent')
+        expect(output).toContain('Session session_new: DONE')
+        expect(output).toContain('netlify agents:pull agent_runner_id')
+      })
+    })
+  })
+
+  test('refuses while the agent is still working', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor({ ...mockSessionDone, state: 'running' }), async ({ apiUrl, requests }) => {
+        await expect(
+          callCli(['agents:follow-up', 'agent_runner_id', 'Add a footer'], getCLIOptions({ apiUrl, builder })),
+        ).rejects.toThrow('netlify agents:logs agent_runner_id --follow')
+        expect(createRequests(requests)).toHaveLength(0)
+      })
+    })
+  })
+
+  test('drops the previous model when switching agents', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(mockSessionDone), async ({ apiUrl, requests }) => {
+        await callCli(
+          ['agents:follow-up', 'agent_runner_id', 'Add a footer', '--agent', 'codex'],
+          getCLIOptions({ apiUrl, builder }),
+        )
+
+        expect(createRequests(requests)[0].body).toEqual({ prompt: 'Add a footer', agent: 'codex' })
+      })
+    })
+  })
+
+  test('rejects an unknown agent', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(mockSessionDone), async ({ apiUrl, requests }) => {
+        await expect(
+          callCli(
+            ['agents:follow-up', 'agent_runner_id', 'Add a footer', '--agent', 'nope'],
+            getCLIOptions({ apiUrl, builder }),
+          ),
+        ).rejects.toThrow('Invalid agent')
+        expect(createRequests(requests)).toHaveLength(0)
+      })
+    })
+  })
 })

@@ -5,13 +5,14 @@ import { getCLIOptions, withMockApi } from '../../utils/mock-api.js'
 import { withSiteBuilder } from '../../utils/site-builder.js'
 import {
   mockAgentRunner,
+  mockQuestionInteraction,
   mockSessionAwaitingInput,
   mockSessionDone,
   mockSessionListEntry,
   mockSiteInfo,
 } from './fixtures.js'
 
-const routesFor = (session: typeof mockSessionAwaitingInput | typeof mockSessionDone) => [
+const routesFor = (session: { id: string; steps?: unknown }) => [
   { path: 'sites/site_id', response: mockSiteInfo },
   { path: 'sites/site_id/service-instances', response: [] },
   { path: 'user', response: { name: 'test user' } },
@@ -35,13 +36,13 @@ describe('agents:answer command', () => {
       await builder.build()
       await withMockApi(routesFor(mockSessionAwaitingInput), async ({ apiUrl, requests }) => {
         const output = (await callCli(
-          ['agents:answer', 'agent_runner_id', 'Custom amount'],
+          ['agents:answer', 'agent_runner_id', 'Name, email and message'],
           getCLIOptions({ apiUrl, builder }),
         )) as string
 
         expect(output).toContain('Answer sent')
         expect(answerRequests(requests)).toEqual([
-          expect.objectContaining({ body: { refId: 'ref_1', response: ['Custom amount'] } }),
+          expect.objectContaining({ body: { refId: 'ref_1', response: ['Name, email and message'] } }),
         ])
       })
     })
@@ -52,14 +53,14 @@ describe('agents:answer command', () => {
       await builder.build()
       await withMockApi(routesFor(mockSessionAwaitingInput), async ({ apiUrl, requests }) => {
         await callCli(
-          ['agents:answer', 'agent_runner_id', '--skip', '--instruction', 'Use Netlify Forms'],
+          ['agents:answer', 'agent_runner_id', '--skip', '--instruction', 'Use your best judgement'],
           getCLIOptions({ apiUrl, builder }),
         )
 
         expect(answerRequests(requests)[0].body).toEqual({
           refId: 'ref_1',
           skipped: true,
-          instruction: 'Use Netlify Forms',
+          instruction: 'Use your best judgement',
         })
       })
     })
@@ -77,7 +78,7 @@ describe('agents:answer command', () => {
         expect(error.exitCode).toBe(4)
         expect(JSON.parse(error.stdout)).toMatchObject({
           ref_id: 'ref_1',
-          questions: [{ question: 'Which amounts should the gift card page offer?' }],
+          questions: [{ question: 'Which fields should the contact form have?' }],
         })
         expect(answerRequests(requests)).toHaveLength(0)
       })
@@ -107,6 +108,79 @@ describe('agents:answer command', () => {
         await expect(
           callCli(['agents:answer', 'agent_runner_id', 'yes'], getCLIOptions({ apiUrl, builder })),
         ).rejects.toThrow('The agent is not waiting for an answer (session session_done is done)')
+      })
+    })
+  })
+
+  test('--wait keeps following while the answer is still being registered, then exits 0', async (t) => {
+    let reads = 0
+    const routes = routesFor(mockSessionAwaitingInput).map((route) =>
+      route.path === 'agent_runners/agent_runner_id/sessions/session_waiting'
+        ? {
+            ...route,
+            response: (_req: unknown, res: { json: (body: unknown) => void }) => {
+              reads += 1
+              res.json(reads <= 2 ? mockSessionAwaitingInput : { ...mockSessionDone, id: 'session_waiting' })
+            },
+          }
+        : route,
+    )
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output = (await callCli(
+          ['agents:answer', 'agent_runner_id', 'Name and email', '--wait'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(reads).toBe(3)
+        expect(output).toContain('Answer sent. Following the agent')
+        expect(output).toContain('Added a contact page at /contact.')
+      })
+    })
+  })
+
+  test('parses "-" as a skipped question and a JSON array for a multi-select question', async (t) => {
+    const session = {
+      ...mockSessionAwaitingInput,
+      interactions: {
+        ref_1: {
+          ...mockQuestionInteraction,
+          payload: [
+            { question: 'Anything else?' },
+            { question: 'Where should submissions go?', multiSelect: true, options: [{ label: 'Email' }] },
+          ],
+        },
+      },
+    }
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(session), async ({ apiUrl, requests }) => {
+        await callCli(
+          ['agents:answer', 'agent_runner_id', '-', '["Email","Dashboard"]'],
+          getCLIOptions({ apiUrl, builder }),
+        )
+
+        expect(answerRequests(requests)[0].body).toEqual({ refId: 'ref_1', response: [null, ['Email', 'Dashboard']] })
+      })
+    })
+  })
+
+  test('requires --skip for interactions that are not questions', async (t) => {
+    const session = {
+      ...mockSessionAwaitingInput,
+      interactions: { ref_1: { type: 'setup_request', status: 'pending', payload: {} } },
+    }
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(session), async ({ apiUrl, requests }) => {
+        await expect(
+          callCli(['agents:answer', 'agent_runner_id', 'yes'], getCLIOptions({ apiUrl, builder })),
+        ).rejects.toThrow('which can only be skipped (--skip)')
+        expect(answerRequests(requests)).toHaveLength(0)
       })
     })
   })

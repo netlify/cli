@@ -87,10 +87,10 @@ export const mockQuestionInteraction = {
   status: 'pending',
   payload: [
     {
-      question: 'Which amounts should the gift card page offer?',
+      question: 'Which fields should the contact form have?',
       options: [
-        { label: '€25, €50, €100', description: 'Three fixed amounts' },
-        { label: 'Custom amount', description: 'Any amount between €5 and €500' },
+        { label: 'Name and email', description: 'The minimum needed to reply' },
+        { label: 'Name, email and message', description: 'Adds a free-text message field' },
       ],
     },
   ],
@@ -102,7 +102,7 @@ export const mockSessionAwaitingInput = {
   state: 'await_input',
   created_at: '2024-01-15T10:40:00.000Z',
   updated_at: '2024-01-15T10:41:00.000Z',
-  prompt: 'Add a gift card page',
+  prompt: 'Add a contact form',
   agent_config: { agent: 'claude', model: 'claude-opus-5-5' },
   steps: [{ title: 'Configuring environment', category: 'environment' }, { category: 'question' }],
   interactions: { ref_1: mockQuestionInteraction },
@@ -136,7 +136,7 @@ export const mockSessionDone = {
       type: 'question',
       status: 'dismissed',
       payload: [{ question: 'Which email provider do you use?' }],
-      instruction: 'Use Netlify Forms',
+      instruction: 'Use your best judgement',
     },
   },
 }

@@ -222,4 +222,35 @@ describe('agents:show command', () => {
       })
     })
   })
+
+  test('lists the next actions for the latest session', async (t) => {
+    let sessionsQuery: unknown
+    const routes = [
+      ...baseRoutes,
+      { path: 'agent_runners/test_id', response: { ...mockAgentRunner, state: 'done', has_result_diff: true } },
+      {
+        path: 'agent_runners/test_id/sessions',
+        response: (req: { query: unknown }, res: { json: (body: unknown) => void }) => {
+          sessionsQuery = req.query
+          res.json([{ ...mockAgentSession, state: 'await_input' }])
+        },
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output = (await callCli(['agents:show', 'test_id'], getCLIOptions({ apiUrl, builder }))) as string
+
+        expect(output).toContain('netlify agents:logs agent_runner_id')
+        expect(output).toContain('netlify agents:answer agent_runner_id')
+        expect(output).toContain('netlify agents:diff agent_runner_id')
+        expect(output).toContain('netlify agents:pull agent_runner_id')
+        expect(output).toContain('netlify agents:follow-up agent_runner_id')
+        expect(output).not.toContain('agents:stop')
+        expect(sessionsQuery).toMatchObject({ order_by: 'desc' })
+      })
+    })
+  })
 })
