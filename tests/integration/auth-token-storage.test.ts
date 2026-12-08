@@ -379,7 +379,12 @@ describe('migration prompt interactive flow', () => {
         extendEnv: false,
       })) as string
 
-      expect(stdout).toContain('Deleted the saved auth token')
+      // Without a working keychain the CLI can't rule out an older keychain copy, so it warns instead of confirming
+      expect(stdout).toContain(
+        keychainReady
+          ? 'Deleted the saved auth token'
+          : "Deleted the plaintext auth token for user-id, but couldn't check your keychain",
+      )
       const config = await readConfig(configDir)
       expect(config.userId).toBeNull()
       expect(config.users).toEqual({})
