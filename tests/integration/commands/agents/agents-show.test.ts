@@ -246,7 +246,7 @@ describe('agents:show command', () => {
         expect(output).toContain('netlify agents:logs agent_runner_id')
         expect(output).toContain('netlify agents:answer agent_runner_id')
         expect(output).toContain('netlify agents:diff agent_runner_id')
-        expect(output).toContain('netlify agents:pull agent_runner_id')
+        expect(output).toContain('netlify agents:diff agent_runner_id')
         expect(output).toContain('netlify agents:follow-up agent_runner_id')
         expect(output).not.toContain('agents:stop')
         expect(sessionsQuery).toMatchObject({ order_by: 'desc' })

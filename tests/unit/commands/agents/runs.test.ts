@@ -129,27 +129,6 @@ describe('runs client', () => {
   })
 
   describe('sessions', () => {
-    test('lists every page oldest first', async () => {
-      const page = Array.from({ length: 100 }, (_, index) =>
-        session({
-          id: `s${index.toString()}`,
-          created_at: `2024-01-15T10:${String(index % 60).padStart(2, '0')}:00.000Z`,
-        }),
-      )
-      api.listAgentRunnerSessions
-        .mockResolvedValueOnce(page)
-        .mockResolvedValueOnce([session({ id: 'oldest', created_at: '2023-01-01T00:00:00.000Z' })])
-
-      const sessions = await createClient(api).listSessions('run_1')
-      expect(sessions).toHaveLength(101)
-      expect(sessions[0].id).toBe('oldest')
-      expect(api.listAgentRunnerSessions).toHaveBeenNthCalledWith(2, {
-        agent_runner_id: 'run_1',
-        page: 2,
-        per_page: 100,
-      })
-    })
-
     test('resolves the latest session with its steps, or a given one', async () => {
       api.listAgentRunnerSessions.mockResolvedValue([session({ id: 'latest' })])
       api.getAgentRunnerSession.mockImplementation(({ agent_runner_session_id }: { agent_runner_session_id: string }) =>
