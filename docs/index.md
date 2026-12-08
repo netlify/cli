@@ -33,8 +33,13 @@ Manage Netlify AI agent tasks
 
 | Subcommand | description  |
 |:--------------------------- |:-----|
+| [`agents:answer`](/commands/agents#agentsanswer) | Answer the questions an agent is waiting on  |
 | [`agents:create`](/commands/agents#agentscreate) | Create and run a new agent task on your site  |
+| [`agents:diff`](/commands/agents#agentsdiff) | Print the changes an agent run made as a patch  |
+| [`agents:follow-up`](/commands/agents#agentsfollow-up) | Send an agent run more work  |
 | [`agents:list`](/commands/agents#agentslist) | List agent tasks for the current site  |
+| [`agents:logs`](/commands/agents#agentslogs) | Show what the agent did, command by command  |
+| [`agents:pull`](/commands/agents#agentspull) | Continue an agent run locally  |
 | [`agents:show`](/commands/agents#agentsshow) | Show details of a specific agent task  |
 | [`agents:stop`](/commands/agents#agentsstop) | Stop a running agent task  |
 

@@ -74,3 +74,74 @@ export const mockAgentSession = {
   result: 'Successfully created login form component with validation',
   duration: 900,
 }
+
+export const mockStepsDone = [
+  { title: 'Configuring environment', category: 'environment' },
+  { title: 'Run command `cat index.html`', message: '```\n<!doctype html>\n```', category: 'run-command' },
+  { message: 'Adding the contact page now.', category: 'agent-message' },
+  { title: 'Deploying preview', category: 'deployment' },
+]
+
+export const mockQuestionInteraction = {
+  type: 'question',
+  status: 'pending',
+  payload: [
+    {
+      question: 'Which amounts should the gift card page offer?',
+      options: [
+        { label: '€25, €50, €100', description: 'Three fixed amounts' },
+        { label: 'Custom amount', description: 'Any amount between €5 and €500' },
+      ],
+    },
+  ],
+}
+
+export const mockSessionAwaitingInput = {
+  id: 'session_waiting',
+  agent_runner_id: 'agent_runner_id',
+  state: 'await_input',
+  created_at: '2024-01-15T10:40:00.000Z',
+  updated_at: '2024-01-15T10:41:00.000Z',
+  prompt: 'Add a gift card page',
+  agent_config: { agent: 'claude', model: 'claude-opus-5-5' },
+  steps: [{ title: 'Configuring environment', category: 'environment' }, { category: 'question' }],
+  interactions: { ref_1: mockQuestionInteraction },
+}
+
+export const mockSessionDone = {
+  id: 'session_done',
+  agent_runner_id: 'agent_runner_id',
+  state: 'done',
+  created_at: '2024-01-15T10:30:00.000Z',
+  updated_at: '2024-01-15T10:35:00.000Z',
+  done_at: '2024-01-15T10:35:00.000Z',
+  prompt: 'Add a contact page',
+  result: 'Added a contact page at /contact.',
+  agent_config: { agent: 'claude', model: 'claude-opus-5-5' },
+  deploy_url: 'https://agent-123--site-name.netlify.app',
+  steps: mockStepsDone,
+  interactions: {
+    ref_0: {
+      ...mockQuestionInteraction,
+      status: 'answered',
+      payload: [
+        {
+          question: 'Should the form collect phone numbers?',
+          options: [{ label: 'No', description: 'Name, email and message only' }],
+        },
+      ],
+      response: ['No'],
+    },
+    ref_skipped: {
+      type: 'question',
+      status: 'dismissed',
+      payload: [{ question: 'Which email provider do you use?' }],
+      instruction: 'Use Netlify Forms',
+    },
+  },
+}
+
+export const mockSessionListEntry = (session: { steps?: unknown }) => {
+  const { steps: _steps, ...withoutSteps } = session
+  return withoutSteps
+}

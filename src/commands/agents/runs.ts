@@ -1,0 +1,187 @@
+import type { NetlifyOptions } from '../types.js'
+import { STOPPED_SESSION_STATES } from './constants.js'
+import type {
+  AgentRunner,
+  AgentRunnerInteraction,
+  AgentRunnerQuestion,
+  AgentRunnerSession,
+  AgentRunnerSessionStep,
+} from './types.js'
+
+const DIFF_PAGE_SIZE = 100
+const FOLLOW_INTERVAL_MS = 2000
+
+export class AgentRunNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Agent run not found: ${id}`)
+    this.name = 'AgentRunNotFoundError'
+  }
+}
+
+export interface PendingInteraction {
+  refId: string
+  session: AgentRunnerSession
+  interaction: AgentRunnerInteraction
+  questions: AgentRunnerQuestion[]
+}
+
+const statusOf = (error: unknown): number | undefined => (error as { status?: number } | undefined)?.status
+
+const nextPageExists = (response: Response, page: number): boolean => {
+  if (/<[^>]+>;\s*rel="next"/.test(response.headers.get('Link') ?? '')) return true
+  const total = Number.parseInt(response.headers.get('Total') ?? '', 10)
+  return Number.isFinite(total) && page * DIFF_PAGE_SIZE < total
+}
+
+export const isStopped = (session: Pick<AgentRunnerSession, 'state'>) => STOPPED_SESSION_STATES.includes(session.state)
+
+// Right after an answer is sent the session can still read `await_input` for a moment.
+const isResumingFrom = (session: AgentRunnerSession, answeredRefId: string | undefined) => {
+  if (answeredRefId === undefined || session.state !== 'await_input') return false
+  const pending = findPendingInteraction(session)
+  return pending === undefined || pending.refId === answeredRefId
+}
+
+export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 'apiOpts'>) => {
+  const fetchRaw = async (path: string): Promise<Response> => {
+    const response = await fetch(`${api.basePath}${path}`, {
+      headers: { Authorization: `Bearer ${api.accessToken ?? ''}`, 'User-Agent': apiOpts.userAgent },
+    })
+    if (!response.ok && response.status !== 404) {
+      const body = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
+      throw Object.assign(
+        new Error(body.error ?? body.message ?? `HTTP ${response.status.toString()}: ${response.statusText}`),
+        { status: response.status },
+      )
+    }
+    return response
+  }
+
+  const getRun = async (id: string): Promise<AgentRunner> => {
+    try {
+      return (await api.getAgentRunner({ agent_runner_id: id })) as unknown as AgentRunner
+    } catch (error) {
+      if (statusOf(error) === 404) throw new AgentRunNotFoundError(id)
+      throw error
+    }
+  }
+
+  // The list endpoint omits `steps`, so sessions are always read one by one when the log is needed.
+  const getSession = async (id: string, sessionId: string): Promise<AgentRunnerSession> =>
+    (await api.getAgentRunnerSession({
+      agent_runner_id: id,
+      agent_runner_session_id: sessionId,
+    })) as unknown as AgentRunnerSession
+
+  const listSessions = async (id: string): Promise<AgentRunnerSession[]> => {
+    const sessions: AgentRunnerSession[] = []
+    for (let page = 1; ; page++) {
+      const batch = (await api.listAgentRunnerSessions({
+        agent_runner_id: id,
+        page,
+        per_page: 100,
+      })) as unknown as AgentRunnerSession[]
+      sessions.push(...batch)
+      if (batch.length < 100) break
+    }
+    return sessions.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  }
+
+  const getLatestSession = async (id: string): Promise<AgentRunnerSession | undefined> => {
+    const sessions = (await api.listAgentRunnerSessions({
+      agent_runner_id: id,
+      order_by: 'desc',
+      per_page: 1,
+    })) as unknown as AgentRunnerSession[]
+    return sessions.length > 0 ? getSession(id, sessions[0].id) : undefined
+  }
+
+  const resolveSession = async (id: string, sessionId?: string): Promise<AgentRunnerSession> => {
+    await getRun(id)
+    if (sessionId) return getSession(id, sessionId)
+    const latest = await getLatestSession(id)
+    if (!latest) throw new Error(`Agent run ${id} has no sessions yet`)
+    return latest
+  }
+
+  const getRunDiff = async (id: string): Promise<string> => {
+    let diff = ''
+    for (let page = 1; ; page++) {
+      const response = await fetchRaw(
+        `/agent_runners/${id}/diff?page=${page.toString()}&per_page=${DIFF_PAGE_SIZE.toString()}`,
+      )
+      if (response.status === 404) {
+        if (page === 1) await getRun(id)
+        return diff
+      }
+      diff += await response.text()
+      if (!nextPageExists(response, page)) return diff
+    }
+  }
+
+  // Undocumented in the public OpenAPI spec; the web UI uses it for per-session changes.
+  const getSessionDiff = async (id: string, sessionId: string, kind: 'result' | 'cumulative'): Promise<string> => {
+    const response = await fetchRaw(`/agent_runners/${id}/sessions/${sessionId}/diff/${kind}`)
+    if (response.status === 404) {
+      await getSession(id, sessionId)
+      return ''
+    }
+    return response.text()
+  }
+
+  const followSession = async (
+    id: string,
+    sessionId: string,
+    onSteps: (steps: AgentRunnerSessionStep[], session: AgentRunnerSession) => void,
+    {
+      intervalMs = FOLLOW_INTERVAL_MS,
+      printed = 0,
+      answeredRefId,
+    }: { intervalMs?: number; printed?: number; answeredRefId?: string } = {},
+  ): Promise<AgentRunnerSession> => {
+    let seen = printed
+    for (;;) {
+      const session = await getSession(id, sessionId)
+      const steps = session.steps ?? []
+      if (steps.length < seen) seen = 0
+      if (steps.length > seen) {
+        onSteps(steps.slice(seen), session)
+        seen = steps.length
+      }
+      if (isStopped(session) && !isResumingFrom(session, answeredRefId)) return session
+      await new Promise((resolve) => setTimeout(resolve, intervalMs))
+    }
+  }
+
+  return {
+    getRun,
+    getSession,
+    listSessions,
+    getLatestSession,
+    resolveSession,
+    getRunDiff,
+    getSessionDiff,
+    followSession,
+  }
+}
+
+export type RunsClient = ReturnType<typeof createRunsClient>
+
+const toQuestions = (payload: unknown): AgentRunnerQuestion[] =>
+  Array.isArray(payload)
+    ? payload.filter(
+        (entry): entry is AgentRunnerQuestion => typeof (entry as AgentRunnerQuestion).question === 'string',
+      )
+    : []
+
+export const findPendingInteraction = (session: AgentRunnerSession): PendingInteraction | undefined => {
+  const entry = Object.entries(session.interactions ?? {}).find(([, interaction]) => interaction.status === 'pending')
+  if (!entry) return undefined
+  const [refId, interaction] = entry
+  return {
+    refId,
+    session,
+    interaction,
+    questions: interaction.type === 'question' ? toQuestions(interaction.payload) : [],
+  }
+}

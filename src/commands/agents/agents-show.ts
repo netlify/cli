@@ -65,7 +65,7 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
       const sessionsResponse = await fetch(
         `${apiOpts.scheme ?? 'https'}://${
           apiOpts.host ?? api.host
-        }/api/v1/agent_runners/${id}/sessions?page=1&per_page=5`,
+        }/api/v1/agent_runners/${id}/sessions?page=1&per_page=5&order_by=desc`,
         {
           method: 'GET',
           headers: {
@@ -138,7 +138,8 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
       sessions.slice(0, 3).forEach((session, index) => {
         log(`  ${(index + 1).toString()}. ${formatStatus(session.state)} - ${session.title ?? 'No title'}`)
         if (session.result && session.state === 'done') {
-          const resultPreview = session.result.length > 100 ? session.result.substring(0, 100) + '...' : session.result
+          const result = session.result.trim().replace(/\s+/g, ' ')
+          const resultPreview = result.length > 100 ? result.substring(0, 100) + '...' : result
           log(`     ${chalk.dim(resultPreview)}`)
         }
       })
@@ -154,6 +155,16 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
     if (agentRunner.state === 'running' || agentRunner.state === 'new') {
       log(`  Stop: ${chalk.cyan(`netlify agents:stop ${agentRunner.id}`)}`)
     }
+
+    log(`  Activity: ${chalk.cyan(`netlify agents:logs ${agentRunner.id}`)}`)
+    if (sessions?.[0]?.state === 'await_input') {
+      log(`  Answer the agent: ${chalk.cyan(`netlify agents:answer ${agentRunner.id}`)}`)
+    }
+    if (agentRunner.has_result_diff) {
+      log(`  Changes: ${chalk.cyan(`netlify agents:diff ${agentRunner.id}`)}`)
+      log(`  Continue locally: ${chalk.cyan(`netlify agents:pull ${agentRunner.id}`)}`)
+    }
+    log(`  Send more work: ${chalk.cyan(`netlify agents:follow-up ${agentRunner.id} "…"`)}`)
 
     log(
       `  View in browser: ${chalk.blue(
