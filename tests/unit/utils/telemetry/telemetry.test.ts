@@ -55,6 +55,7 @@ beforeEach(() => {
   AGENT_ENV_KEYS.forEach((key) => vi.stubEnv(key, undefined))
   vi.stubEnv('NETLIFY_TELEMETRY_DISABLED', undefined)
   vi.stubEnv('DO_NOT_TRACK', undefined)
+  vi.stubEnv('NETLIFY_AGENT_RUNNER_ID', undefined)
 })
 
 afterEach(() => {
@@ -85,6 +86,20 @@ describe('track', () => {
 
     expect(getTrackedProperties()).not.toHaveProperty('ci_vendor')
     expect(getTrackedProperties()).not.toHaveProperty('ci_is_pr')
+  })
+
+  test('marks events from an agent runner', async () => {
+    vi.stubEnv('NETLIFY_AGENT_RUNNER_ID', 'runner-1')
+
+    await track('command', { command: 'api' })
+
+    expect(getTrackedProperties()).toMatchObject({ is_agent_runner: true })
+  })
+
+  test('marks events outside an agent runner', async () => {
+    await track('command', { command: 'api', is_agent_runner: true })
+
+    expect(getTrackedProperties()).toMatchObject({ is_agent_runner: false })
   })
 
   test.each(['NETLIFY_TELEMETRY_DISABLED', 'DO_NOT_TRACK'])('does not track when %s is set', async (key) => {
