@@ -33,8 +33,8 @@ export class NonFastForwardError extends Error {
   readonly name = 'NonFastForwardError'
 }
 
-// Secrets and local state that are never newly staged, even in a clone whose `.gitignore` doesn't cover them.
-// Files the clone already tracks are kept, as in a clean draft, which pushes HEAD as is.
+// Never newly staged, even if the project's `.gitignore` misses them. Already-tracked files are still committed,
+// since a clean draft pushes HEAD as is.
 const NEVER_COMMITTED = [
   '.git-credentials',
   '.git-credentials.lock',
@@ -47,15 +47,16 @@ const NEVER_COMMITTED = [
   '.env.*.local',
 ]
 
-// Pathspecs rather than ignore rules, so they apply in a clone without touching its configuration. `top` so
-// they hold when run from a subdirectory.
+// Pathspecs rather than ignore rules, so a clone's own config stays untouched. `top` makes `**/` match from the
+// repository root even when the CLI runs in a subdirectory.
 const NEVER_COMMITTED_PATHSPECS = NEVER_COMMITTED.flatMap((pattern) => {
   const name = pattern.replace(/\/$/, '')
   return [`:(top,exclude,glob)**/${name}`, `:(top,exclude,glob)**/${name}/**`]
 })
 
 // Always applied, since `netlify link` creates a bare `.gitignore` that would otherwise switch these off.
-// Mirrors `--upload-source-zip`. A project's `.gitignore` outranks this file, so it can re-include with `!dist/`.
+// Unanchored names also match inside monorepo packages; a leading `/` marks tools that only write at the root.
+// Mirrors `--upload-source-zip`. A project's `.gitignore` outranks this file, so it can re-include with `!.next/`.
 const DEFAULT_EXCLUDED = [
   ...NEVER_COMMITTED,
   'node_modules/',
@@ -63,20 +64,17 @@ const DEFAULT_EXCLUDED = [
   '.nuxt/',
   '.output/',
   '.vercel/',
-  'dist/',
-  'build/',
   '__pycache__/',
   '.venv/',
   'venv/',
-  '.yarn/cache/',
-  '.pnp.*',
-  '.hg/',
+  '/.yarn/cache/',
+  '/.pnp.*',
+  '/.hg/',
   '.svn/',
   'CVS/',
   '.cache/',
   '.tmp/',
   '.temp/',
-  'coverage/',
   '.nyc_output/',
   '*.log',
   '.DS_Store',

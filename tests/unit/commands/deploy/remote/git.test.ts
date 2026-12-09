@@ -51,8 +51,11 @@ describe('commitWorkTree in an object store', () => {
       '.gitignore': '# Local Netlify folder\n.netlify\n',
       'index.html': '<h1>Hi</h1>',
       'node_modules/dep/index.js': 'dep',
-      'dist/app.js': 'built',
+      '.next/server.js': 'built',
       'debug.log': 'log',
+      '.pnp.cjs': 'pnp',
+      '.yarn/cache/dep.zip': 'zip',
+      '.hg/store': 'hg',
       '.env': 'SECRET=1',
       '.netlify/state.json': '{}',
     })
@@ -63,11 +66,28 @@ describe('commitWorkTree in an object store', () => {
   })
 
   test('lets the project re-include a default exclusion', async () => {
-    const project = await sandbox.createDir('project', { '.gitignore': '!dist/\n', 'dist/app.js': 'built' })
+    const project = await sandbox.createDir('project', { '.gitignore': '!.next/\n', '.next/app.js': 'built' })
 
     const sha = await commitWorkTree(await openStore(project), { parent: '', message: 'Snapshot' })
 
-    expect(await listTree(join(sandbox.root, 'store.git'), sha)).toEqual(['.gitignore', 'dist/app.js'])
+    expect(await listTree(join(sandbox.root, 'store.git'), sha)).toEqual(['.gitignore', '.next/app.js'])
+  })
+
+  // Each can be real content (a `build/` scripts dir, a `coverage/` page, committed `dist/`) that the build needs.
+  test('keeps dist/, build/ and coverage/ unless the project ignores them', async () => {
+    const project = await sandbox.createDir('project', {
+      'dist/app.js': 'a',
+      'build/deploy.sh': 'b',
+      'coverage/index.html': 'c',
+    })
+
+    const sha = await commitWorkTree(await openStore(project), { parent: '', message: 'Snapshot' })
+
+    expect(await listTree(join(sandbox.root, 'store.git'), sha)).toEqual([
+      'build/deploy.sh',
+      'coverage/index.html',
+      'dist/app.js',
+    ])
   })
 
   test("ignores the user's init.templateDir", async () => {
