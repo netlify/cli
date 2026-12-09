@@ -138,6 +138,19 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     return response.text()
   }
 
+  // Not in the public OpenAPI spec yet.
+  const getNativeSessionUrl = async (id: string, sessionId: string): Promise<string | undefined> => {
+    const response = await fetchRaw(`/agent_runners/${id}/sessions/${sessionId}/native_session`)
+    if (response.status === 404) return undefined
+    return ((await response.json()) as { download_url: string }).download_url
+  }
+
+  const download = async (url: string): Promise<Buffer> => {
+    const response = await fetch(url, { agent })
+    if (!response.ok) throw new Error(`Download failed: HTTP ${response.status.toString()}`)
+    return Buffer.from(await response.arrayBuffer())
+  }
+
   const followSession = async (
     id: string,
     sessionId: string,
@@ -173,6 +186,8 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     resolveSession,
     getRunDiff,
     getSessionDiff,
+    getNativeSessionUrl,
+    download,
     followSession,
   }
 }

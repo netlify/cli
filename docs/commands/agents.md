@@ -33,6 +33,7 @@ netlify agents
 | [`agents:follow-up`](/commands/agents#agentsfollow-up) | Send an agent run more work  |
 | [`agents:list`](/commands/agents#agentslist) | List agent tasks for the current site  |
 | [`agents:logs`](/commands/agents#agentslogs) | Show what the agent did, command by command  |
+| [`agents:resume`](/commands/agents#agentsresume) | Continue an agent run’s conversation with your local agent  |
 | [`agents:show`](/commands/agents#agentsshow) | Show details of a specific agent task  |
 | [`agents:stop`](/commands/agents#agentsstop) | Stop a running agent task  |
 
@@ -101,7 +102,7 @@ netlify agents:create
 
 **Flags**
 
-- `agent` (*string*) - agent type (claude, codex, antigravity)
+- `agent` (*string*) - agent type (`claude`, `codex`, `antigravity`, `opencode`)
 - `branch` (*string*) - git branch to work on
 - `filter` (*string*) - For monorepos, specify the name of the application to run the command in
 - `json` (*boolean*) - output result as JSON
@@ -173,7 +174,7 @@ netlify agents:follow-up
 
 **Flags**
 
-- `agent` (*string*) - agent type (claude, codex, antigravity)
+- `agent` (*string*) - agent type (`claude`, `codex`, `antigravity`, `opencode`)
 - `ask` (*boolean*) - ask a question without letting the agent change files
 - `filter` (*string*) - For monorepos, specify the name of the application to run the command in
 - `full` (*boolean*) - with --wait, show complete command output
@@ -254,6 +255,43 @@ netlify agents:logs
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b --full
+```
+
+---
+## `agents:resume`
+
+Continue an agent run’s conversation with your local agent
+Saves the run’s conversation where its agent’s CLI (Claude Code, Codex, Antigravity, OpenCode or Muse Code) looks for sessions, then opens it. With --json or in a non-interactive shell, prints the command that resumes it instead. Use agents:diff for the code.
+
+**Usage**
+
+```bash
+netlify agents:resume
+```
+
+**Arguments**
+
+- id - agent run ID
+
+**Flags**
+
+- `filter` (*string*) - For monorepos, specify the name of the application to run the command in
+- `force` (*boolean*) - replace a local copy of this conversation that differs from the run
+- `json` (*boolean*) - output result as JSON
+- `output` (*string*) - save the agent’s raw session files to this directory instead
+- `project` (*string*) - project ID or name (if not in a linked directory)
+- `session` (*string*) - the conversation as it was after this session
+- `stdout` (*boolean*) - print the agent’s own transcript (JSON lines) instead of saving it
+- `debug` (*boolean*) - Print debugging information
+- `auth` (*string*) - Netlify auth token - can be used to run this command without logging in
+
+**Examples**
+
+```bash
+netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a
+netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty && netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a
+netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --json
+netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --stdout | jq -c 'select(.type == "assistant")'
 ```
 
 ---
