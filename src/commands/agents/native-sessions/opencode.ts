@@ -69,13 +69,17 @@ export const detectOpencode: DetectSession = async (root) => {
         const parts = reader
           .prepare('SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created, id')
           .all(sessionId) as { message_id: string; data: string }[]
+        const partsByMessage = new Map<string, unknown[]>()
+        for (const part of parts) {
+          const list = partsByMessage.get(part.message_id) ?? []
+          list.push(JSON.parse(part.data) as unknown)
+          partsByMessage.set(part.message_id, list)
+        }
         for (const message of messages) {
           const line = {
             id: message.id,
             ...(JSON.parse(message.data) as Record<string, unknown>),
-            parts: parts
-              .filter((part) => part.message_id === message.id)
-              .map((part) => JSON.parse(part.data) as unknown),
+            parts: partsByMessage.get(message.id) ?? [],
           }
           out.write(`${JSON.stringify(line)}\n`)
         }
