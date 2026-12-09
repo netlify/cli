@@ -20,8 +20,13 @@ export interface ListedApiMethod {
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')
 
+const isOperationsListEnabled = () => {
+  const flag = process.env.NETLIFY_FF_AGENT_RUNNER_API_OPERATIONS_LIST
+  return Boolean(process.env.NETLIFY_AGENT_RUNNER_SESSION_ID) && (flag === '1' || flag === 'true')
+}
+
 export const fetchAgentRunnerOperationIds = async (command: BaseCommand): Promise<Set<string> | undefined> => {
-  if (!process.env.NETLIFY_AGENT_RUNNER_ID) return
+  if (!isOperationsListEnabled()) return
 
   const { api, apiOpts } = command.netlify
   // The proxy agent is set at runtime but missing from the options type.

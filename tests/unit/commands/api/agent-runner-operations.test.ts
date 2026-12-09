@@ -20,7 +20,8 @@ const respondWith = (status: number, body: unknown) => {
 describe('fetchAgentRunnerOperationIds', () => {
   beforeEach(() => {
     fetchMock.mockReset()
-    vi.stubEnv('NETLIFY_AGENT_RUNNER_ID', 'runner-1')
+    vi.stubEnv('NETLIFY_AGENT_RUNNER_SESSION_ID', 'session-1')
+    vi.stubEnv('NETLIFY_FF_AGENT_RUNNER_API_OPERATIONS_LIST', '1')
   })
 
   afterEach(() => {
@@ -40,7 +41,14 @@ describe('fetchAgentRunnerOperationIds', () => {
   })
 
   test('does not call the API outside an agent run', async () => {
-    vi.stubEnv('NETLIFY_AGENT_RUNNER_ID', undefined)
+    vi.stubEnv('NETLIFY_AGENT_RUNNER_SESSION_ID', undefined)
+
+    expect(await fetchAgentRunnerOperationIds(command)).toBeUndefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('does not call the API when the flag is off', async () => {
+    vi.stubEnv('NETLIFY_FF_AGENT_RUNNER_API_OPERATIONS_LIST', undefined)
 
     expect(await fetchAgentRunnerOperationIds(command)).toBeUndefined()
     expect(fetchMock).not.toHaveBeenCalled()
