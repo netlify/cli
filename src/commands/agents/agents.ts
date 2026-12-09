@@ -165,7 +165,7 @@ Prints the whole run's changes, or one session's with --session. Output is a pla
     .addExamples([
       'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a',
       'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b',
-      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way',
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty',
     ])
     .action(async (id: string, options: OptionValues, command: BaseCommand) => {
       const { agentsDiff } = await import('./agents-diff.js')
@@ -187,7 +187,7 @@ Note: Agent tasks execute remotely on Netlify infrastructure, not locally. Use a
       'netlify agents:list --status running',
       'netlify agents:show 60c7c3b3e7b4a0001f5e4b3a',
       'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow',
-      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way',
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty',
     ])
     .action(agents)
 }

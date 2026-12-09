@@ -39,7 +39,9 @@ export const agentsDiff = async (id: string, options: AgentDiffOptions, command:
   }
 
   if (!diff) {
-    log(chalk.dim(options.session ? 'This session changed no files.' : 'This agent run changed no files.'))
+    const message = options.session ? 'This session changed no files.' : 'This agent run changed no files.'
+    if (process.stdout.isTTY) log(chalk.dim(message))
+    else process.stderr.write(`${message}\n`)
     return diff
   }
 

@@ -1,7 +1,9 @@
 import type express from 'express'
+import execa from 'execa'
 import { describe, expect, test } from 'vitest'
 
 import { callCli } from '../../utils/call-cli.js'
+import { cliPath } from '../../utils/cli-path.js'
 import { getCLIOptions, withMockApi } from '../../utils/mock-api.js'
 import { withSiteBuilder } from '../../utils/site-builder.js'
 import { mockAgentRunner, mockSiteInfo } from './fixtures.js'
@@ -80,15 +82,20 @@ describe('agents:diff command', () => {
     })
   })
 
-  test('says so when the run changed nothing', async (t) => {
+  test('says so on stderr when the run changed nothing, keeping a piped patch empty', async (t) => {
     const routes = [...baseRoutes, { path: 'agent_runners/agent_runner_id/diff', status: 404, response: {} }]
 
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
       await withMockApi(routes, async ({ apiUrl }) => {
-        const output = (await callCli(['agents:diff', 'agent_runner_id'], getCLIOptions({ apiUrl, builder }))) as string
+        const { stdout, stderr } = await execa.node(
+          cliPath,
+          ['agents:diff', 'agent_runner_id'],
+          getCLIOptions({ apiUrl, builder }),
+        )
 
-        expect(output).toContain('This agent run changed no files.')
+        expect(stdout).toBe('')
+        expect(stderr).toContain('This agent run changed no files.')
       })
     })
   })

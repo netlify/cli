@@ -44,7 +44,7 @@ netlify agents:create --prompt "Add a contact form"
 netlify agents:list --status running
 netlify agents:show 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow
-netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way
+netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty
 ```
 
 ---
@@ -151,7 +151,7 @@ netlify agents:diff
 ```bash
 netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b
-netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way
+netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty
 ```
 
 ---
