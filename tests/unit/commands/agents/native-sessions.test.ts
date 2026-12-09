@@ -9,7 +9,7 @@ import {
   SessionExistsError,
   claudeProjectDirName,
   detectNativeSession,
-} from '../../../../src/commands/agents/native-sessions.js'
+} from '../../../../src/commands/agents/native-sessions/index.js'
 
 const CLAUDE_ID = '3172c1da-c1da-4dcd-a42b-93ea1b491c4c'
 const CODEX_ID = '01a255f3-271e-76e3-81ad-b95a557ff562'

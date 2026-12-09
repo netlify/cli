@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type express from 'express'
 import { describe, expect, test } from 'vitest'
 
-import { claudeProjectDirName } from '../../../../src/commands/agents/native-sessions.js'
+import { claudeProjectDirName } from '../../../../src/commands/agents/native-sessions/index.js'
 import { callCli } from '../../utils/call-cli.js'
 import { getCLIOptions, withMockApi } from '../../utils/mock-api.js'
 import { withSiteBuilder } from '../../utils/site-builder.js'
