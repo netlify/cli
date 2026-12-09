@@ -103,6 +103,18 @@ describe('formatPendingInteraction', () => {
     expect(output).toContain('netlify agents:answer run_1 -- --skip "…"')
   })
 
+  test('puts --project before the answers, where -- cannot swallow it', () => {
+    const output = plain(
+      formatPendingInteraction(
+        pending({ type: 'question', status: 'pending' }, [{ question: 'Which flag?', options: [{ label: '--skip' }] }]),
+        'run_1',
+        { project: 'site_id' },
+      ),
+    )
+
+    expect(output).toContain('netlify agents:answer run_1 --project site_id -- --skip')
+  })
+
   test('explains that other interactions can only be skipped', () => {
     const output = plain(formatPendingInteraction(pending({ type: 'setup_request', status: 'pending' }, []), 'run_1'))
 
@@ -145,6 +157,20 @@ describe('formatSessionOutcome', () => {
 
     expect(output).toContain('Session session_1: DONE\n\nAdded a page.\n\nPreview: https://preview.example')
     expect(output).toContain('netlify agents:diff run_1')
+  })
+
+  test('leaves out the diff hint when the run changed no files', () => {
+    const output = plain(formatSessionOutcome(session(), 'run_1', { hasDiff: false }))
+
+    expect(output).not.toContain('agents:diff')
+    expect(output).toContain('netlify agents:follow-up run_1 "…"')
+  })
+
+  test('keeps --project in the next steps', () => {
+    const output = plain(formatSessionOutcome(session(), 'run_1', { project: 'my site' }))
+
+    expect(output).toContain('netlify agents:diff run_1 --project "my site"')
+    expect(output).toContain('netlify agents:follow-up run_1 "…" --project "my site"')
   })
 
   test('shows why a session was interrupted, without next steps', () => {

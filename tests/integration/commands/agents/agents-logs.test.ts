@@ -19,10 +19,15 @@ const baseRoutes = [
   { path: 'agent_runners/agent_runner_id', response: mockAgentRunner },
 ]
 
+const withRun = (run: Record<string, unknown>) => [
+  ...baseRoutes.filter((route) => route.path !== 'agent_runners/agent_runner_id'),
+  { path: 'agent_runners/agent_runner_id', response: { ...mockAgentRunner, ...run } },
+]
+
 describe('agents:logs command', () => {
   test('reads steps from the session itself, because the session list omits them', async (t) => {
     const routes = [
-      ...baseRoutes,
+      ...withRun({ has_result_diff: true }),
       { path: 'agent_runners/agent_runner_id/sessions', response: [mockSessionListEntry(mockSessionDone)] },
       { path: 'agent_runners/agent_runner_id/sessions/session_done', response: mockSessionDone },
     ]
@@ -37,6 +42,27 @@ describe('agents:logs command', () => {
         expect(output).toContain('Adding the contact page now.')
         expect(output).toContain('Added a contact page at /contact.')
         expect(output).toContain('netlify agents:diff agent_runner_id')
+      })
+    })
+  })
+
+  test('suggests a diff only when the run changed files, and keeps --project', async (t) => {
+    const routes = [
+      ...withRun({ has_result_diff: false }),
+      { path: 'agent_runners/agent_runner_id/sessions', response: [mockSessionListEntry(mockSessionDone)] },
+      { path: 'agent_runners/agent_runner_id/sessions/session_done', response: mockSessionDone },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const output = (await callCli(
+          ['agents:logs', 'agent_runner_id', '--project', 'site_id'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(output).not.toContain('agents:diff')
+        expect(output).toContain('netlify agents:follow-up agent_runner_id "…" --project site_id')
       })
     })
   })

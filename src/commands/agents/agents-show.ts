@@ -4,7 +4,7 @@ import { chalk, logAndThrowError, log, logJson } from '../../utils/command-helpe
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentRunner, AgentRunnerSession } from './types.js'
-import { shellQuote } from './output.js'
+import { agentsCommand } from './output.js'
 import { formatDate, formatDuration, formatStatus, getAgentName } from './utils.js'
 
 interface AgentShowOptions extends OptionValues {
@@ -153,8 +153,8 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
 
     log(``)
     log(chalk.bold('Actions:'))
-    const project = options.project ? ` --project ${shellQuote(options.project)}` : ''
-    const run = (subcommand: string, rest = '') => `netlify agents:${subcommand} ${agentRunner.id}${rest}${project}`
+    const run = (subcommand: string, rest = '') =>
+      agentsCommand(subcommand, agentRunner.id, rest, { project: options.project })
 
     if (agentRunner.state === 'running' || agentRunner.state === 'new') {
       log(`  Stop: ${chalk.cyan(run('stop'))}`)

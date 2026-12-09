@@ -38,11 +38,23 @@ export const shellQuote = (value: string) => {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
 
-export const formatPendingInteraction = (pending: PendingInteraction, runId: string): string => {
+export interface HintOptions {
+  /** The `--project` the user passed, so suggested commands also work outside a linked directory. */
+  project?: string
+}
+
+export const agentsCommand = (subcommand: string, runId: string, rest = '', { project }: HintOptions = {}) =>
+  `netlify agents:${subcommand} ${runId}${rest}${project ? ` --project ${shellQuote(project)}` : ''}`
+
+export const formatPendingInteraction = (
+  pending: PendingInteraction,
+  runId: string,
+  hints: HintOptions = {},
+): string => {
   const lines: string[] = []
   if (pending.interaction.type !== 'question') {
     lines.push(chalk.magenta(`The agent is waiting on a ${pending.interaction.type.replace('_', ' ')}.`))
-    lines.push(`Skip it with ${chalk.cyan(`netlify agents:answer ${runId} --skip`)}, or handle it in the Netlify UI.`)
+    lines.push(`Skip it with ${chalk.cyan(agentsCommand('answer', runId, ' --skip', hints))}, or handle it in the Netlify UI.`)
     return lines.join('\n')
   }
   lines.push(chalk.magenta.bold('The agent has a question:'))
@@ -56,7 +68,8 @@ export const formatPendingInteraction = (pending: PendingInteraction, runId: str
   const separator = answers.some((answer) => answer.startsWith('-')) ? '-- ' : ''
   const example = `${separator}${answers.map(shellQuote).join(' ')}`
   lines.push('')
-  lines.push(`Answer with ${chalk.cyan(`netlify agents:answer ${runId} ${example}`)}`)
+  // --project goes before the answers: after `--`, it would be read as one.
+  lines.push(`Answer with ${chalk.cyan(`${agentsCommand('answer', runId, '', hints)} ${example}`)}`)
   return lines.join('\n')
 }
 
@@ -71,19 +84,20 @@ export const describeInterruption = (session: AgentRunnerSession): string | unde
   return INTERRUPT_REASONS[session.interrupt_reason] ?? `Interrupted: ${session.interrupt_reason.replaceAll('_', ' ')}.`
 }
 
-export const formatSessionOutcome = (session: AgentRunnerSession, runId: string): string => {
+export const formatSessionOutcome = (
+  session: AgentRunnerSession,
+  runId: string,
+  { hasDiff = true, ...hints }: HintOptions & { hasDiff?: boolean } = {},
+): string => {
   const lines = [`${chalk.bold('Session')} ${chalk.cyan(session.id)}: ${formatStatus(session.state)}`]
   const interruption = describeInterruption(session)
   if (interruption) lines.push(chalk.yellow(interruption))
   if (session.result) lines.push('', session.result.trim())
   if (session.deploy_url) lines.push('', `Preview: ${chalk.blue(session.deploy_url)}`)
   if (session.state === 'done') {
-    lines.push(
-      '',
-      chalk.bold('Next:'),
-      `  Changes:   ${chalk.cyan(`netlify agents:diff ${runId}`)}`,
-      `  Continue:  ${chalk.cyan(`netlify agents:follow-up ${runId} "…"`)}`,
-    )
+    lines.push('', chalk.bold('Next:'))
+    if (hasDiff) lines.push(`  Changes:   ${chalk.cyan(agentsCommand('diff', runId, '', hints))}`)
+    lines.push(`  Continue:  ${chalk.cyan(agentsCommand('follow-up', runId, ' "…"', hints))}`)
   }
   return lines.join('\n')
 }

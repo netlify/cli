@@ -47,6 +47,20 @@ describe('agents:follow-up command', () => {
     })
   })
 
+  test('keeps --project in the command to follow the run', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(mockSessionDone), async ({ apiUrl }) => {
+        const output = (await callCli(
+          ['agents:follow-up', 'agent_runner_id', 'Add a footer', '--project', 'site_id'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(output).toContain('netlify agents:logs agent_runner_id --follow --project site_id')
+      })
+    })
+  })
+
   test('sends ask-mode follow-ups with the continue alias', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()
@@ -86,7 +100,8 @@ describe('agents:follow-up command', () => {
 
   test('--wait follows the new session until it finishes', async (t) => {
     const routes = [
-      ...routesFor(mockSessionDone),
+      ...routesFor(mockSessionDone).filter((route) => route.path !== 'agent_runners/agent_runner_id'),
+      { path: 'agent_runners/agent_runner_id', response: { ...mockAgentRunner, has_result_diff: true } },
       {
         path: 'agent_runners/agent_runner_id/sessions/session_new',
         response: { ...mockSessionDone, id: 'session_new' },

@@ -6,11 +6,12 @@ import { EXIT_CODES } from '../../utils/exit-codes.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type BaseCommand from '../base-command.js'
 import { followAndReport } from './agents-logs.js'
-import { formatPendingInteraction } from './output.js'
+import { agentsCommand, formatPendingInteraction } from './output.js'
 import { createRunsClient, findPendingInteraction, type PendingInteraction } from './runs.js'
 import type { AgentRunnerQuestion } from './types.js'
 
 interface AgentAnswerOptions extends OptionValues {
+  project?: string
   session?: string
   skip?: boolean
   instruction?: string
@@ -56,7 +57,7 @@ const askQuestion = async (question: AgentRunnerQuestion): Promise<Answer> => {
   return picked === OTHER_CHOICE ? input({ message: 'Your answer:' }) : picked
 }
 
-const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boolean) => {
+const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boolean, project?: string) => {
   if (json) {
     logJson({
       run_id: runId,
@@ -66,7 +67,7 @@ const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boo
       questions: pending.questions,
     })
   } else {
-    log(formatPendingInteraction(pending, runId))
+    log(formatPendingInteraction(pending, runId, { project }))
   }
   process.exitCode = EXIT_CODES.NON_INTERACTIVE_PROMPT
 }
@@ -117,7 +118,7 @@ export const agentsAnswer = async (
     }
     body = { refId: pending.refId, response }
   } else {
-    reportUnanswered(pending, id, options.json)
+    reportUnanswered(pending, id, options.json, options.project)
     return
   }
 
@@ -137,6 +138,7 @@ export const agentsAnswer = async (
       json: options.json,
       printed: pending.session.steps?.length ?? 0,
       answeredRefId: pending.refId,
+      project: options.project,
     })
   }
 
@@ -145,6 +147,6 @@ export const agentsAnswer = async (
     return body
   }
   log(`${chalk.green('✓')} ${options.skip ? 'Skipped' : 'Answer sent'}. The agent is continuing.`)
-  log(`  Follow it: ${chalk.cyan(`netlify agents:logs ${id} --follow`)}`)
+  log(`  Follow it: ${chalk.cyan(agentsCommand('logs', id, ' --follow', { project: options.project }))}`)
   return body
 }

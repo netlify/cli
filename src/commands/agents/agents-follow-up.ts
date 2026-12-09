@@ -5,11 +5,13 @@ import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpe
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type BaseCommand from '../base-command.js'
 import { followAndReport } from './agents-logs.js'
+import { agentsCommand } from './output.js'
 import { createRunsClient, isStopped } from './runs.js'
 import type { AgentRunnerSession } from './types.js'
 import { formatStatus, getAgentName, resolveAgentAlias, validateAgent, validatePrompt } from './utils.js'
 
 interface AgentFollowUpOptions extends OptionValues {
+  project?: string
   prompt?: string
   agent?: string
   model?: string
@@ -37,6 +39,7 @@ export const agentsFollowUp = async (
   await command.authenticate()
   const { api } = command.netlify
   const runs = createRunsClient(command.netlify)
+  const hints = { project: options.project }
 
   const prompt = (await readPrompt(promptArg, options)).trim()
   const promptValid = validatePrompt(prompt)
@@ -58,12 +61,12 @@ export const agentsFollowUp = async (
 
   if (latest?.state === 'await_input') {
     return logAndThrowError(
-      `The agent is waiting for an answer. Reply with: netlify agents:answer ${id}  (or skip it with --skip)`,
+      `The agent is waiting for an answer. Reply with: ${agentsCommand('answer', id, '', hints)}  (or skip it with --skip)`,
     )
   }
   if (latest && !isStopped(latest)) {
     return logAndThrowError(
-      `The agent is still working on session ${latest.id}. Follow it with: netlify agents:logs ${id} --follow`,
+      `The agent is still working on session ${latest.id}. Follow it with: ${agentsCommand('logs', id, ' --follow', hints)}`,
     )
   }
 
@@ -85,7 +88,7 @@ export const agentsFollowUp = async (
     if (!options.json) {
       log(`${chalk.green('✓')} Follow-up sent${agent ? ` to ${getAgentName(agent)}` : ''}. Following the agent…\n`)
     }
-    return followAndReport(runs, id, session, { json: options.json, full: options.full })
+    return followAndReport(runs, id, session, { json: options.json, full: options.full, project: options.project })
   }
 
   if (options.json) {
@@ -97,6 +100,6 @@ export const agentsFollowUp = async (
     `${chalk.green('✓')} Follow-up sent${agent ? ` to ${getAgentName(agent)}` : ''}${options.ask ? ' (ask mode)' : ''}`,
   )
   log(`  Session: ${chalk.cyan(session.id)} ${formatStatus(session.state)}`)
-  log(`  Follow it: ${chalk.cyan(`netlify agents:logs ${id} --follow`)}`)
+  log(`  Follow it: ${chalk.cyan(agentsCommand('logs', id, ' --follow', hints))}`)
   return session
 }
