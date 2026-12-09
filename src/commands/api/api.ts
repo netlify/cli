@@ -4,7 +4,6 @@ import type { OptionValues } from 'commander'
 
 import { chalk, logAndThrowError, exit, log, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
-import { recordAgentRunnerApiCall } from './agent-runner-call-log.js'
 import { fetchAgentRunnerOperationIds, formatDataKeys, type ListedApiMethod } from './agent-runner-operations.js'
 
 type ApiMethodName = keyof NetlifyAPI
@@ -42,6 +41,8 @@ const logAgentRunnerMethods = (operationIds: Set<string>) => {
 }
 
 export const apiCommand = async (apiMethodName: string, options: OptionValues, command: BaseCommand) => {
+  const { api } = command.netlify
+
   if (options.list) {
     const agentRunnerOperationIds = await fetchAgentRunnerOperationIds(command)
     if (agentRunnerOperationIds) {
@@ -56,18 +57,6 @@ export const apiCommand = async (apiMethodName: string, options: OptionValues, c
   if (!apiMethodName) {
     return logAndThrowError(`You must provide an API method. Run "netlify api --list" to see available methods`)
   }
-
-  try {
-    await callApiMethod(apiMethodName, options, command)
-  } catch (error) {
-    recordAgentRunnerApiCall(apiMethodName, 'error')
-    throw error
-  }
-  recordAgentRunnerApiCall(apiMethodName, 'success')
-}
-
-const callApiMethod = async (apiMethodName: string, options: OptionValues, command: BaseCommand) => {
-  const { api } = command.netlify
 
   // Calling `api[apiMethodName]` unions every method signature, which TS can't represent (TS2590), so read
   // the method dynamically and narrow it to one signature.
