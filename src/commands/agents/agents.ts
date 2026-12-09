@@ -15,7 +15,7 @@ export const createAgentsCommand = (program: BaseCommand) => {
     .argument('[prompt]', 'the prompt for the agent to execute')
     .description('Create and run a new agent task on your site')
     .option('-p, --prompt <prompt>', 'agent prompt')
-    .option('-a, --agent <agent>', 'agent type (claude, codex, antigravity)')
+    .option('-a, --agent <agent>', 'agent type (`claude`, `codex`, `antigravity`, `opencode`)')
     .option('-m, --model <model>', 'model to use for the agent')
     .option('-b, --branch <branch>', 'git branch to work on')
     .option('--project <project>', 'project ID or name (if not in a linked directory)')
@@ -133,7 +133,7 @@ Without answers, prompts for them interactively; in a non-interactive shell it p
 Starts a new session on the run with the same agent and model as the last one, unless overridden.`,
     )
     .option('-p, --prompt <prompt>', 'agent prompt')
-    .option('-a, --agent <agent>', 'agent type (claude, codex, antigravity)')
+    .option('-a, --agent <agent>', 'agent type (`claude`, `codex`, `antigravity`, `opencode`)')
     .option('-m, --model <model>', 'model to use for the agent')
     .option('--ask', 'ask a question without letting the agent change files')
     .option('-w, --wait', 'follow the agent until it stops')
@@ -170,6 +170,31 @@ Prints the whole run's changes, or one session's with --session. Output is a pla
     .action(async (id: string, options: OptionValues, command: BaseCommand) => {
       const { agentsDiff } = await import('./agents-diff.js')
       await agentsDiff(id, options, command)
+    })
+
+  program
+    .command('agents:resume')
+    .argument('<id>', 'agent run ID')
+    .description(
+      `Continue an agent run’s conversation with your local agent
+Saves the run’s conversation where its agent’s CLI (Claude Code, Codex, Antigravity, OpenCode or Muse Code) looks for sessions, then opens it. With --json or in a non-interactive shell, prints the command that resumes it instead. Use agents:diff for the code.`,
+    )
+    .option('--session <session>', 'the conversation as it was after this session')
+    .option('--stdout', 'print the agent’s own transcript (JSON lines) instead of saving it')
+    .option('--output <dir>', 'save the agent’s raw session files to this directory instead')
+    .option('--force', 'replace a local copy of this conversation that differs from the run')
+    .option('--json', 'output result as JSON')
+    .option('--project <project>', 'project ID or name (if not in a linked directory)')
+    .hook('preAction', requiresSiteInfoWithProject)
+    .addExamples([
+      'netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty && netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a',
+      'netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --json',
+      'netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --stdout | jq -c \'select(.type == "assistant")\'',
+    ])
+    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+      const { agentsResume } = await import('./agents-resume.js')
+      await agentsResume(id, options, command)
     })
 
   const name = chalk.greenBright('`agents`')
