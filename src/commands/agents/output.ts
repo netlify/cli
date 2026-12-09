@@ -54,7 +54,9 @@ export const formatPendingInteraction = (
   const lines: string[] = []
   if (pending.interaction.type !== 'question') {
     lines.push(chalk.magenta(`The agent is waiting on a ${pending.interaction.type.replace('_', ' ')}.`))
-    lines.push(`Skip it with ${chalk.cyan(agentsCommand('answer', runId, ' --skip', hints))}, or handle it in the Netlify UI.`)
+    lines.push(
+      `Skip it with ${chalk.cyan(agentsCommand('answer', runId, ' --skip', hints))}, or handle it in the Netlify UI.`,
+    )
     return lines.join('\n')
   }
   lines.push(chalk.magenta.bold('The agent has a question:'))
