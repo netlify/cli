@@ -1,6 +1,6 @@
 import type { OptionValues } from 'commander'
 
-import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
+import { chalk, isLogSuppressed, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
 import { createRunsClient } from './runs.js'
 
@@ -39,7 +39,9 @@ export const agentsDiff = async (id: string, options: AgentDiffOptions, command:
   }
 
   if (!diff) {
-    log(chalk.dim(options.session ? 'This session changed no files.' : 'This agent run changed no files.'))
+    const message = options.session ? 'This session changed no files.' : 'This agent run changed no files.'
+    if (process.stdout.isTTY) log(chalk.dim(message))
+    else if (!isLogSuppressed()) process.stderr.write(`${message}\n`)
     return diff
   }
 
