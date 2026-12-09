@@ -96,6 +96,14 @@ describe('agents:diff command', () => {
 
         expect(stdout).toBe('')
         expect(stderr).toContain('This agent run changed no files.')
+
+        const silent = await execa.node(
+          cliPath,
+          ['agents:diff', 'agent_runner_id', '--silent'],
+          getCLIOptions({ apiUrl, builder }),
+        )
+        expect(silent.stdout).toBe('')
+        expect(silent.stderr).not.toContain('changed no files')
       })
     })
   })

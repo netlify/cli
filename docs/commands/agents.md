@@ -125,7 +125,7 @@ netlify agents:create "Add tests" --project my-site-name
 ## `agents:diff`
 
 Print the changes an agent run made as a patch
-Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply.
+Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply. Run git apply from the repository root: in a subdirectory it skips files outside that directory.
 
 **Usage**
 

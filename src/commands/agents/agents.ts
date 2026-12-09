@@ -156,7 +156,7 @@ Starts a new session on the run with the same agent and model as the last one, u
     .argument('<id>', 'agent run ID')
     .description(
       `Print the changes an agent run made as a patch
-Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply.`,
+Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply. Run git apply from the repository root: in a subdirectory it skips files outside that directory.`,
     )
     .option('--session <session>', 'only the changes made in this session')
     .option('--json', 'output result as JSON')
