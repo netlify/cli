@@ -166,7 +166,6 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
     }
     if (agentRunner.has_result_diff) {
       log(`  Changes: ${chalk.cyan(run('diff'))}`)
-      log(`  Continue locally: ${chalk.cyan(run('pull'))}`)
     }
     log(`  Send more work: ${chalk.cyan(run('follow-up', ' "…"'))}`)
 

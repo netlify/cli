@@ -103,7 +103,7 @@ describe('agents:follow-up command', () => {
 
         expect(output).toContain('Following the agent')
         expect(output).toContain('Session session_new: DONE')
-        expect(output).toContain('netlify agents:pull agent_runner_id')
+        expect(output).toContain('netlify agents:diff agent_runner_id')
       })
     })
   })

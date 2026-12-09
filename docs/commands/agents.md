@@ -11,7 +11,7 @@ description: Manage Netlify AI agent tasks for automated development workflows
 Manage Netlify AI agent tasks
 The `agents` command will help you run AI agents on your Netlify sites to automate development tasks
 
-Note: Agent tasks execute remotely on Netlify infrastructure, not locally. Use agents:logs, agents:answer and agents:follow-up to work with a run from here, and agents:pull to continue it locally.
+Note: Agent tasks execute remotely on Netlify infrastructure, not locally. Use agents:logs, agents:answer, agents:follow-up and agents:diff to work with a run from here.
 
 **Usage**
 
@@ -33,7 +33,6 @@ netlify agents
 | [`agents:follow-up`](/commands/agents#agentsfollow-up) | Send an agent run more work  |
 | [`agents:list`](/commands/agents#agentslist) | List agent tasks for the current site  |
 | [`agents:logs`](/commands/agents#agentslogs) | Show what the agent did, command by command  |
-| [`agents:pull`](/commands/agents#agentspull) | Continue an agent run locally  |
 | [`agents:show`](/commands/agents#agentsshow) | Show details of a specific agent task  |
 | [`agents:stop`](/commands/agents#agentsstop) | Stop a running agent task  |
 
@@ -45,7 +44,7 @@ netlify agents:create --prompt "Add a contact form"
 netlify agents:list --status running
 netlify agents:show 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow
-netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a
+netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty
 ```
 
 ---
@@ -126,7 +125,7 @@ netlify agents:create "Add tests" --project my-site-name
 ## `agents:diff`
 
 Print the changes an agent run made as a patch
-Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply.
+Prints the whole run's changes, or one session's with --session. Output is a plain patch when piped, so it can go straight to git apply. Run git apply from the repository root: in a subdirectory it skips files outside that directory.
 
 **Usage**
 
@@ -152,7 +151,7 @@ netlify agents:diff
 ```bash
 netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b
-netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way
+netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty
 ```
 
 ---
@@ -255,41 +254,6 @@ netlify agents:logs
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow
 netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b --full
-```
-
----
-## `agents:pull`
-
-Continue an agent run locally
-Creates a git branch from the commit the run (or --session) started on, fetching it from origin if needed, and commits the run's changes to it. If that commit cannot be found, the branch starts from your current HEAD instead.
-
-**Usage**
-
-```bash
-netlify agents:pull
-```
-
-**Arguments**
-
-- id - agent run ID
-
-**Flags**
-
-- `branch` (*string*) - name of the branch to create (default: agents/<id>)
-- `exclude` (*string*) - leave these files out of the applied changes (git apply --exclude patterns)
-- `filter` (*string*) - For monorepos, specify the name of the application to run the command in
-- `json` (*boolean*) - output result as JSON
-- `no-commit` (*boolean*) - stage the changes on the new branch without committing them
-- `project` (*string*) - project ID or name (if not in a linked directory)
-- `session` (*string*) - pull the run as it was after this session
-- `debug` (*boolean*) - Print debugging information
-- `auth` (*string*) - Netlify auth token - can be used to run this command without logging in
-
-**Examples**
-
-```bash
-netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a
-netlify agents:pull 60c7c3b3e7b4a0001f5e4b3a --branch contact-page --exclude netlify.toml
 ```
 
 ---

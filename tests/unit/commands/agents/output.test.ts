@@ -144,7 +144,7 @@ describe('formatSessionOutcome', () => {
     )
 
     expect(output).toContain('Session session_1: DONE\n\nAdded a page.\n\nPreview: https://preview.example')
-    expect(output).toContain('netlify agents:pull run_1')
+    expect(output).toContain('netlify agents:diff run_1')
   })
 
   test('shows why a session was interrupted, without next steps', () => {
