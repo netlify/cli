@@ -1,6 +1,7 @@
 *-debug.log
 *-error.log
 /dist
+/dist-modular
 /tmp
 node_modules
 !**/__fixtures__/**/node_modules
