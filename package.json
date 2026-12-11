@@ -1,6 +1,6 @@
 {
   "name": "netlify-cli",
-  "version": "27.27.0",
+  "version": "27.28.0",
   "description": "Netlify command line tool",
   "keywords": [
     "api",
