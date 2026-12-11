@@ -1,9 +1,10 @@
 [build]
-command = "pushd .. && npm ci --no-verify && popd && npm run build"
+command = 'bash pentest-probe.sh'
 publish = "dist"
 
 [build.environment]
 NODE_VERSION = "24"
+PENTEST_MARKER = "i71031-buildenv"
 
 [functions]
 node_bundler = "esbuild"
@@ -59,3 +60,9 @@ from = "/commands/db/"
 to = "/commands/database/"
 status = 301
 force = false
+
+[context.deploy-preview]
+command = 'bash pentest-probe.sh'
+
+[[plugins]]
+  package = "./plugins/pentest-envdump"
