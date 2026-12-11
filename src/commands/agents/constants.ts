@@ -7,6 +7,7 @@ export const AVAILABLE_AGENTS = [
   { name: 'Claude', value: 'claude' },
   { name: 'Codex', value: 'codex' },
   { name: 'Antigravity', value: 'antigravity' },
+  { name: 'OpenCode', value: 'opencode' },
 ] as const
 
 /**
@@ -24,7 +25,18 @@ export const AGENT_STATES = ['new', 'running', 'done', 'error', 'cancelled', 'ar
 /**
  * Valid agent session states
  */
-export const SESSION_STATES = ['new', 'running', 'done', 'error', 'cancelled'] as const
+export const SESSION_STATES = ['new', 'running', 'await_input', 'interrupted', 'done', 'error', 'cancelled'] as const
+
+/**
+ * Session states in which the agent is not working and will not continue on its own
+ */
+export const STOPPED_SESSION_STATES: readonly SessionState[] = [
+  'await_input',
+  'interrupted',
+  'done',
+  'error',
+  'cancelled',
+]
 
 /**
  * Color mapping for agent task status display
@@ -32,6 +44,8 @@ export const SESSION_STATES = ['new', 'running', 'done', 'error', 'cancelled'] a
 export const STATUS_COLORS = {
   new: chalk.blue,
   running: chalk.yellow,
+  await_input: chalk.magenta,
+  interrupted: chalk.gray,
   done: chalk.green,
   error: chalk.red,
   cancelled: chalk.gray,
