@@ -1,13 +1,7 @@
-import type { OptionValues } from 'commander'
-
 import { chalk, isLogSuppressed, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
 import { createRunsClient } from './runs.js'
-
-interface AgentDiffOptions extends OptionValues {
-  session?: string
-  json?: boolean
-}
+import type { AgentsDiffOptionValues } from './option_values.js'
 
 export const colorizeDiff = (diff: string) =>
   diff
@@ -22,7 +16,7 @@ export const colorizeDiff = (diff: string) =>
     })
     .join('\n')
 
-export const agentsDiff = async (id: string, options: AgentDiffOptions, command: BaseCommand) => {
+export const agentsDiff = async (id: string, options: AgentsDiffOptionValues, command: BaseCommand) => {
   await command.authenticate()
   const runs = createRunsClient(command.netlify)
 

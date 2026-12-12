@@ -3,7 +3,7 @@ import terminalLink from 'terminal-link'
 
 import { AUTO_UPDATE_ENV } from '../../utils/init/agent-skills-refresh.js'
 import type BaseCommand from '../base-command.js'
-import type { InitOptionValues } from './init.js'
+import type { InitOptionValues } from './option_values.js'
 
 export const createInitCommand = (program: BaseCommand) =>
   program

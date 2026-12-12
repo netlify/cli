@@ -1,10 +1,10 @@
 import { methods, type NetlifyAPI } from '@netlify/api'
 import AsciiTable from 'ascii-table'
-import type { OptionValues } from 'commander'
 
 import { chalk, logAndThrowError, exit, log, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
 import { fetchAgentRunnerOperationIds, formatDataKeys, type ListedApiMethod } from './agent-runner-operations.js'
+import type { ApiOptionValues } from './option_values.js'
 
 type ApiMethodName = keyof NetlifyAPI
 type ApiMethod = (payload: unknown) => Promise<unknown>
@@ -42,12 +42,7 @@ const logAgentRunnerMethods = (operationIds: Set<string>) => {
   log(`Pass the request body as the ${chalk.cyanBright('body')} key of ${chalk.cyanBright('--data')}.`)
 }
 
-interface ApiOptions extends OptionValues {
-  data?: unknown
-  list?: boolean
-}
-
-export const apiCommand = async (apiMethodName: string | undefined, options: ApiOptions, command: BaseCommand) => {
+export const apiCommand = async (apiMethodName: string | undefined, options: ApiOptionValues, command: BaseCommand) => {
   const { api } = command.netlify
 
   if (options.list) {

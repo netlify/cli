@@ -2,8 +2,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import type { OptionValues } from 'commander'
-
 import { chalk, log, logAndThrowError, logJson, warn } from '../../utils/command-helpers.js'
 import execa from '../../utils/execa.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
@@ -14,14 +12,7 @@ import { shellQuote } from './output.js'
 import { createRunsClient, isStopped } from './runs.js'
 import type { AgentRunnerSession } from './types.js'
 import { getAgentName } from './utils.js'
-
-interface AgentResumeOptions extends OptionValues {
-  session?: string
-  stdout?: boolean
-  output?: string
-  force?: boolean
-  json?: boolean
-}
+import type { AgentsResumeOptionValues } from './option_values.js'
 
 const powershellQuote = (value: string) => `'${value.replaceAll("'", "''")}'`
 
@@ -51,7 +42,7 @@ const launch = async (installed: InstalledSession, cwd: string, agent: string) =
   }
 }
 
-export const agentsResume = async (id: string, options: AgentResumeOptions, command: BaseCommand) => {
+export const agentsResume = async (id: string, options: AgentsResumeOptionValues, command: BaseCommand) => {
   if (options.stdout && options.output) {
     return logAndThrowError('Use either --stdout or --output, not both.')
   }
