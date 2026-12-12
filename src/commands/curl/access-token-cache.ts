@@ -47,6 +47,7 @@ export const getUsableToken = (cache: AccessTokenCache, host: string, now = Date
   if (entry && entry.expiresAt - now >= MIN_REMAINING_SECONDS) {
     return entry.token
   }
+  return undefined
 }
 
 /**
