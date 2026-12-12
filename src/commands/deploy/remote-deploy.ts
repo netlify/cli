@@ -105,6 +105,7 @@ export const remoteDeploy = async ({
   deployToProduction: boolean
   prepareProductionDeploy: () => Promise<void>
 }): Promise<RemoteDeployResults> => {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- FIXME: `??` would be equivalent, as `--json` is never `false`
   const quiet = Boolean(options.json || options.silent)
   const siteId = siteData.id
   const timeoutMs = options.timeout ? options.timeout * 1000 : DEFAULT_DEPLOY_TIMEOUT
