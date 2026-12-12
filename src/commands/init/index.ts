@@ -1,8 +1,8 @@
-import { Option, OptionValues } from 'commander'
+import { Option, type OptionValues } from 'commander'
 import terminalLink from 'terminal-link'
 
 import { AUTO_UPDATE_ENV } from '../../utils/init/agent-skills-refresh.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 
 export const createInitCommand = (program: BaseCommand) =>
   program
