@@ -502,7 +502,7 @@ export const runFollowMode = async ({
         if (functionNames.length === 0) {
           validateFunctionCount(selected.length)
         }
-        streamFunctions(selected, siteId, accessToken, onEntry)
+        streamFunctions(selected, siteId, accessToken, onEntry, deployId)
       } catch (error) {
         return logAndThrowError((error as Error).message)
       }
