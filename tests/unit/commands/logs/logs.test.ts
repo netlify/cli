@@ -243,11 +243,14 @@ describe('logsCommand default sources', () => {
   it.each([
     ['--deploy-id', { deployId: A_VALID_DEPLOY_ID }],
     ['a deploy permalink', { url: `https://${A_VALID_DEPLOY_ID}--site-name.netlify.app` }],
-  ])('leaves out the server logs when filtering by %s', async (_case, deployOptions) => {
+  ])("includes the deploy's server logs when filtering by %s", async (_case, deployOptions) => {
     await logsCommand({ since: '1h', ...deployOptions }, makeCommand(siteWithServer))
 
     expect(fetchFunctionHistoricalLogsMock).toHaveBeenCalledOnce()
-    expect(fetchServerHistoricalLogsMock).not.toHaveBeenCalled()
+    expect(fetchServerHistoricalLogsMock.mock.calls[0]?.[0]).toMatchObject({
+      deployId: A_VALID_DEPLOY_ID,
+      branches: [],
+    })
   })
 
   it("includes the branch's server logs when filtering by a branch URL", async () => {
@@ -286,11 +289,20 @@ describe('logsCommand --source server', () => {
   it.each([
     ['--deploy-id', { deployId: A_VALID_DEPLOY_ID }],
     ['a deploy permalink', { url: `https://${A_VALID_DEPLOY_ID}--site-name.netlify.app` }],
-  ])('rejects %s, which server logs cannot be filtered by', async (_flag, deployOptions) => {
-    await expect(
-      logsCommand({ source: ['functions', 'server'], since: '1h', ...deployOptions }, makeCommand(siteWithServer)),
-    ).rejects.toThrow('Server logs cannot be filtered by deploy')
-    expect(fetchServerHistoricalLogsMock).not.toHaveBeenCalled()
+  ])('asks for the server logs of one deploy, on any branch, with %s', async (_flag, deployOptions) => {
+    await logsCommand({ source: ['server'], since: '1h', ...deployOptions }, makeCommand(siteWithServer))
+
+    expect(fetchServerHistoricalLogsMock.mock.calls[0]?.[0]).toMatchObject({
+      deployId: A_VALID_DEPLOY_ID,
+      branches: [],
+    })
+  })
+
+  it('asks for no deploy without --deploy-id or a deploy permalink', async () => {
+    await logsCommand({ source: ['server', 'edge-functions'], since: '1h' }, makeCommand(siteWithServer))
+
+    expect(findLatestReadyDeployMock).toHaveBeenCalled()
+    expect(fetchServerHistoricalLogsMock.mock.calls[0]?.[0]).toMatchObject({ deployId: undefined })
   })
 
   it('asks for the production branches of a project with a repository', async () => {
@@ -321,6 +333,7 @@ describe('logsCommand --source server', () => {
 
     expect(listSiteDeploys).toHaveBeenCalledWith(expect.objectContaining({ branch: 'feat-x' }))
     expect(serverBranchesRequested()).toEqual(['feat/x'])
+    expect(fetchServerHistoricalLogsMock.mock.calls[0]?.[0]).toMatchObject({ deployId: undefined })
   })
 
   it("asks for the production branches for the project's own URL", async () => {
@@ -358,5 +371,11 @@ describe('logsCommand --source server', () => {
       levels: ['warn'],
       branches: [NO_BRANCH_PRODUCTION],
     })
+  })
+
+  it("streams one deploy's server logs in follow mode", async () => {
+    await logsCommand({ source: ['server'], follow: true, deployId: A_VALID_DEPLOY_ID }, makeCommand(siteWithServer))
+
+    expect(streamServerMock.mock.calls[0]?.[0]).toMatchObject({ deployId: A_VALID_DEPLOY_ID, branches: [] })
   })
 })

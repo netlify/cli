@@ -126,14 +126,11 @@ export const createLogsCommand = (program: BaseCommand) => {
     .addOption(
       new Option(
         '-u, --url <url>',
-        'Show logs for the deploy behind the given URL. Supports deploy permalinks and branch subdomains. Server logs support branch subdomains only.',
+        'Show logs for the deploy behind the given URL. Supports deploy permalinks and branch subdomains.',
       ),
     )
     .addOption(
-      new Option(
-        '-d, --deploy-id <deploy-id>',
-        'Show logs for a specific deploy by ID, including failed builds. Can be used with all sources except server.',
-      ),
+      new Option('-d, --deploy-id <deploy-id>', 'Show logs for a specific deploy by ID, including failed builds.'),
     )
     .addOption(
       new Option('-l, --level <levels...>', `Log levels to include. Choices are:${CLI_LOG_LEVEL_CHOICES_STRING}`),

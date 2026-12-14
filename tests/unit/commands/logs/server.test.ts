@@ -65,6 +65,25 @@ describe('fetchServerHistoricalLogs', () => {
     expect(url.searchParams.get('to_ts')).toBe(String(to))
     expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: `Bearer ${ACCESS_TOKEN}` })
     expect(url.searchParams.getAll('branch')).toEqual(BRANCHES)
+    expect(url.searchParams.has('deploy_id')).toBe(false)
+  })
+
+  it('asks the API for one deploy, on any branch', async () => {
+    fetchMock.mockResolvedValueOnce(page([]))
+
+    await fetchServerHistoricalLogs({
+      apiBase: API_BASE,
+      siteId: SITE_ID,
+      accessToken: ACCESS_TOKEN,
+      branches: [],
+      deployId: 'deploy-1',
+      from,
+      to,
+    })
+
+    const [url] = requestedUrls()
+    expect(url.searchParams.get('deploy_id')).toBe('deploy-1')
+    expect(url.searchParams.has('branch')).toBe(false)
   })
 
   it.each([
