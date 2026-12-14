@@ -41,6 +41,7 @@ netlify deploy
 - `no-build` (*boolean*) - Do not run build command before deploying. Only use this if you have no need for a build or your project has already been built.
 - `open` (*boolean*) - Open project after deploy
 - `prod-if-unlocked` (*boolean*) - Deploy to production if unlocked, create a draft otherwise
+- `team` (*string*) - Specify team slug when creating a site. Only works with --create-site or --site-name flag.
 - `debug` (*boolean*) - Print debugging information
 - `auth` (*string*) - Netlify auth token - can be used to run this command without logging in
 - `prod` (*boolean*) - Deploy to production
@@ -49,9 +50,9 @@ netlify deploy
 - `site` (*string*) - A project name or ID to deploy to
 - `site-name` (*string*) - Name for a new site. Implies --create-site if the site does not already exist.
 - `skip-functions-cache` (*boolean*) - Ignore any functions created as part of a previous `build` or `deploy` commands, forcing them to be bundled again as part of the deployment
-- `team` (*string*) - Specify team slug when creating a site. Only works with --create-site or --site-name flag.
 - `timeout` (*string*) - Timeout to wait for deployment to finish
 - `trigger` (*boolean*) - Trigger a new build of your project on Netlify without uploading local files
+- `yes` (*boolean*) - With --remote, confirm pushing your changes to a public repository, so non-interactive runs can deploy them
 
 **Examples**
 

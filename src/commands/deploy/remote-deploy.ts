@@ -14,6 +14,7 @@ import {
   prepareSourceCommit,
   RemoteBuildError,
   resolveRemoteSource,
+  startsBuildOnPush,
   type RemoteSource,
   type SourceCommit,
 } from './remote/source.js'
@@ -39,6 +40,11 @@ const colorizeDiffSummary = (summary: string): string =>
     .replace(/\d+ deletions?\(-\)/, (match) => chalk.red(match))
     .trim()
 
+const describeChanges = ({ diffSummary, untracked }: SourceCommit): string => {
+  const untrackedFiles = untracked ? `${String(untracked)} untracked ${untracked === 1 ? 'file' : 'files'}` : ''
+  return [diffSummary && colorizeDiffSummary(diffSummary), untrackedFiles].filter(Boolean).join(', ')
+}
+
 export interface RemoteDeployResults extends DeployUrls {
   siteId: string
   siteName: string
@@ -49,6 +55,11 @@ export interface RemoteDeployResults extends DeployUrls {
 const describeSource = (source: RemoteSource, production: boolean): string => {
   if (source.kind === 'external') {
     return `Checking your commit is on ${source.repoUrl}`
+  }
+  if (source.kind === 'forge') {
+    const pushing = `your changes to ${source.repoUrl} for ${production ? 'production' : 'a draft'}`
+    // A hook can take a while (e.g. running tests), and its output isn't shown.
+    return source.prePushHook ? `Running your pre-push hook and pushing ${pushing}` : `Pushing ${pushing}`
   }
   const what = source.kind === 'snapshot' ? 'your project' : 'your commits'
   return `Pushing ${what} to ${source.repoUrl} for ${production ? source.productionBranch : 'a draft'}`
@@ -64,19 +75,38 @@ const describeMode = (source: RemoteSource, workTree: string): string => {
       return `clone, pushed to its "${source.remoteName}" remote`
     case 'external':
       return `external (${source.repoUrl}), nothing is pushed`
+    case 'forge':
+      return `clone of ${source.repoUrl}, pushed to a hidden ref through its "${source.remoteName}" remote`
   }
-}
-
-const describeUntracked = (files: string[], sha: string, repoUrl: string): string => {
-  const shown = files.slice(0, 5).join(', ')
-  const more = files.length > 5 ? ` and ${String(files.length - 5)} more` : ''
-  return `${String(files.length)} untracked ${files.length === 1 ? 'file' : 'files'} won't be in this deploy, since Netlify builds ${sha} from ${repoUrl}: ${shown}${more}`
 }
 
 const getFallbackIdentity = async (api: NetlifyAPI): Promise<GitIdentity> => {
   const { full_name: fullName, email } = await api.getCurrentUser()
   const fallbackEmail = email?.trim() ? email : 'cli@netlify.com'
   return { name: fullName?.trim() ? fullName : fallbackEmail, email: fallbackEmail }
+}
+
+// `public_repo` is what the host reported when the repository was linked or last pushed to. It's false
+// for self-hosted hosts, whose visibility Netlify doesn't know.
+const confirmPushToPublicRepo = async (
+  repoUrl: string,
+  { interactive, spinner }: { interactive: boolean; spinner?: ReturnType<typeof startSpinner> },
+): Promise<void> => {
+  const warning = `Your repository ${repoUrl} is public. Deploying your uncommitted changes or unpushed commits pushes them to it, where anyone can read them.`
+  if (!interactive) {
+    throw new RemoteBuildError(
+      `${warning} Pass --yes or run this command in an interactive terminal to confirm, or commit and push your changes yourself, then deploy again.`,
+    )
+  }
+  if (spinner) {
+    spinner.warn({ text: warning })
+  } else {
+    warn(warning)
+  }
+  if (!(await confirm({ message: `Push them to ${repoUrl}?`, default: false }))) {
+    exit(0)
+  }
+  spinner?.start()
 }
 
 const logGitCommand =
@@ -133,7 +163,11 @@ export const remoteDeploy = async ({
       production: deployToProduction,
     })
     debugLog?.(`Mode: ${describeMode(source, repositoryRoot)}`)
-    // Pushing to the production branch publishes, so the production lock comes first.
+    if (source.kind === 'forge' && siteData.build_settings?.public_repo && !options.yes) {
+      await confirmPushToPublicRepo(source.repoUrl, { interactive: !quiet && isInteractive(), spinner })
+    }
+    // A push to Netlify Git's production branch publishes, and a hidden production ref exists only to be
+    // published, so the production lock comes first.
     if (deployToProduction && source.kind !== 'external') {
       spinner?.stop()
       await prepareProductionDeploy()
@@ -193,22 +227,16 @@ export const remoteDeploy = async ({
   } else {
     log(`${chalk.green('✔')} ${foundText}`)
   }
-  if (commit.pushedRef && commit.diffSummary) {
-    log(`  ${colorizeDiffSummary(commit.diffSummary)}`)
-  }
-
-  // Snapshots and clone drafts include untracked files, so only an external commit leaves them out.
-  if (source.kind === 'external' && source.untracked.length !== 0) {
-    warn(describeUntracked(source.untracked, shortSha, source.repoUrl))
-    if (isInteractive() && !quiet && !(await confirm({ message: 'Deploy anyway?', default: true }))) {
-      exit(0)
-    }
+  const changes = describeChanges(commit)
+  if (commit.pushedRef && changes) {
+    log(`  ${changes}`)
   }
 
   let build: CreatedBuild | Build | undefined
-  if (commit.pushedRef) {
-    debugLog?.(`Waiting for Netlify Git to start a build of ${commit.sha} from ${commit.pushedRef}`)
-    const pushed = `Pushed ${commit.sha} to ${commit.pushedRef}, but`
+  const webhookRef = startsBuildOnPush(source) ? commit.pushedRef : undefined
+  if (webhookRef) {
+    debugLog?.(`Waiting for Netlify Git to start a build of ${commit.sha} from ${webhookRef}`)
+    const pushed = `Pushed ${commit.sha} to ${webhookRef}, but`
     try {
       build = await waitForBuildForCommit(api, {
         siteId,
@@ -228,7 +256,7 @@ export const remoteDeploy = async ({
     }
   } else {
     // After the checks above, so we never unlock production and then bail.
-    if (deployToProduction) {
+    if (deployToProduction && source.kind === 'external') {
       await prepareProductionDeploy()
     }
 
