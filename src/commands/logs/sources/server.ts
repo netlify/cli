@@ -65,6 +65,7 @@ const fetchServerLogLines = async ({
   to,
   levels,
   branches,
+  deployId,
 }: {
   apiBase: string
   siteId: string
@@ -73,6 +74,7 @@ const fetchServerLogLines = async ({
   to: number
   levels?: string[]
   branches: string[]
+  deployId?: string
 }): Promise<{ lines: ServerLogLine[]; truncated: boolean }> => {
   // The API pages newest first and sends millisecond timestamps, though it
   // orders by finer ones, so reversing is what keeps same-millisecond lines in order.
@@ -96,6 +98,9 @@ const fetchServerLogLines = async ({
     }
     for (const branch of branches) {
       url.searchParams.append('branch', branch)
+    }
+    if (deployId) {
+      url.searchParams.set('deploy_id', deployId)
     }
 
     const response = await debugFetch(url.toString(), {
@@ -126,6 +131,7 @@ export const fetchServerHistoricalLogs = async (options: {
   to: number
   levels?: string[]
   branches: string[]
+  deployId?: string
 }): Promise<{ entries: LogEntry[]; truncated: boolean }> => {
   const { lines, truncated } = await fetchServerLogLines(options)
   return { entries: lines.map(toEntry), truncated }
@@ -137,6 +143,7 @@ export const streamServer = ({
   accessToken,
   levels,
   branches,
+  deployId,
   onEntry,
   onError,
   intervalMs = POLL_INTERVAL_MS,
@@ -146,6 +153,7 @@ export const streamServer = ({
   accessToken: string | null | undefined
   levels?: string[]
   branches: string[]
+  deployId?: string
   onEntry: (entry: LogEntry) => void
   onError?: (error: Error) => void
   intervalMs?: number
@@ -165,6 +173,7 @@ export const streamServer = ({
         accessToken,
         levels,
         branches,
+        deployId,
         from: newest - LOOK_BACK_MS,
         to: Date.now(),
       })

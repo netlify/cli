@@ -4,6 +4,7 @@ import type { OptionValues } from 'commander'
 
 import { chalk, logAndThrowError, exit, log, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
+import { fetchAgentRunnerOperationIds, formatDataKeys, type ListedApiMethod } from './agent-runner-operations.js'
 
 type ApiMethodName = keyof NetlifyAPI
 type ApiMethod = (payload: unknown) => Promise<unknown>
@@ -13,19 +14,42 @@ const isValidApiMethod = (api: NetlifyAPI, apiMethod: string): apiMethod is ApiM
 
 const isCallable = (value: unknown): value is ApiMethod => typeof value === 'function'
 
+const logAllMethods = () => {
+  const table = new AsciiTable(`Netlify API Methods`)
+  table.setHeading('API Method', 'Docs Link')
+  methods.forEach((method) => {
+    const { operationId } = method
+    table.addRow(operationId, `https://open-api.netlify.com/#operation/${operationId}`)
+  })
+  log(table.toString())
+  log()
+  log('Above is a list of available API methods')
+}
+
+const logAgentRunnerMethods = (operationIds: Set<string>) => {
+  const table = new AsciiTable(`Netlify API Methods`)
+  table.setHeading('API Method', '--data keys')
+  ;(methods as ListedApiMethod[])
+    .filter((method) => operationIds.has(method.operationId))
+    .forEach((method) => {
+      table.addRow(method.operationId, formatDataKeys(method))
+    })
+  log(table.toString())
+  log()
+  log('Above are the API methods this agent run can call. Keys marked * are required.')
+  log(`Pass the request body as the ${chalk.cyanBright('body')} key of ${chalk.cyanBright('--data')}.`)
+}
+
 export const apiCommand = async (apiMethodName: string, options: OptionValues, command: BaseCommand) => {
   const { api } = command.netlify
 
   if (options.list) {
-    const table = new AsciiTable(`Netlify API Methods`)
-    table.setHeading('API Method', 'Docs Link')
-    methods.forEach((method) => {
-      const { operationId } = method
-      table.addRow(operationId, `https://open-api.netlify.com/#operation/${operationId}`)
-    })
-    log(table.toString())
-    log()
-    log('Above is a list of available API methods')
+    const agentRunnerOperationIds = await fetchAgentRunnerOperationIds(command)
+    if (agentRunnerOperationIds) {
+      logAgentRunnerMethods(agentRunnerOperationIds)
+    } else {
+      logAllMethods()
+    }
     log(`To run a method use "${chalk.cyanBright('netlify api methodName')}"`)
     exit()
   }

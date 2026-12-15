@@ -13,6 +13,9 @@ export const git = async (cwd: string, ...args: string[]): Promise<string> => {
   return stdout.trim()
 }
 
+export const listTree = async (cwd: string, commit: string): Promise<string[]> =>
+  (await git(cwd, 'ls-tree', '-r', '--name-only', commit)).split('\n').filter(Boolean).sort()
+
 export const writeFiles = async (dir: string, files: Record<string, string>): Promise<void> => {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(dir, path)), { recursive: true })
@@ -59,7 +62,7 @@ export const initPushedRepository = async (dir: string, remote: string): Promise
 
 export interface GitSandbox {
   root: string
-  /** A bare repository standing in for the git provider. */
+  /** A bare repository standing in for Netlify Git or a third-party git host. */
   remote: string
   createDir: (name: string, files?: Record<string, string>) => Promise<string>
   createClone: (name: string, files: Record<string, string>) => Promise<string>

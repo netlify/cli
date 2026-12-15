@@ -13,6 +13,7 @@ interface AgentCreateOptions extends OptionValues {
   agent?: string
   branch?: string
   model?: string
+  json?: boolean
 }
 
 export const agentsCreate = async (promptArg: string, options: AgentCreateOptions, command: BaseCommand) => {
@@ -27,6 +28,15 @@ export const agentsCreate = async (promptArg: string, options: AgentCreateOption
   let branch = initialBranch
 
   const isGitBased = Boolean(siteInfo.build_settings?.repo_branch)
+
+  if (options.json && !prompt && !promptArg) {
+    return logAndThrowError('Pass the prompt as an argument or with --prompt when using --json.')
+  }
+  if (options.json && !agent) {
+    return logAndThrowError(
+      `Pass --agent when using --json (${AVAILABLE_AGENTS.map(({ value }) => value).join(', ')}).`,
+    )
+  }
 
   // Interactive prompt if not provided
   if (!prompt && !promptArg) {
@@ -59,7 +69,9 @@ export const agentsCreate = async (promptArg: string, options: AgentCreateOption
   }
 
   if (isGitBased) {
-    if (!branch) {
+    if (!branch && options.json) {
+      branch = siteInfo.build_settings?.repo_branch
+    } else if (!branch) {
       const defaultBranch = siteInfo.build_settings?.repo_branch
 
       const branchInput = await input({

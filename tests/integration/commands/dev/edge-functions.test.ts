@@ -282,6 +282,7 @@ describe.skipIf(isWindows)('edge functions', async () => {
         expect(res.status).toBe(200)
         expect(await res.json()).toEqual({
           data: 'hello world',
+          etag: '"5eb63bbbe01eeed093cb22bb8f5acdc3"',
           metadata: { name: 'Netlify', features: { blobs: true, functions: true } },
         })
       })
