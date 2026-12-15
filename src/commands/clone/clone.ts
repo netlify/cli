@@ -8,7 +8,7 @@ import { chalk, logAndThrowError, log, getToken, netlifyCommand, type APIError }
 import { runGit } from '../../utils/run-git.js'
 import execa from '../../utils/execa.js'
 import type BaseCommand from '../base-command.js'
-import { isNetlifyGitUrl, NETLIFY_GIT_HOST } from '../../utils/netlify-git.js'
+import { getNetlifyGitRepoUrl, isNetlifyGitUrl, getNetlifyGitHost } from '../../utils/netlify-git.js'
 import { link } from '../link/link.js'
 import type { CloneOptionValues } from './option_values.js'
 import { startSpinner } from '../../lib/spinner.js'
@@ -39,8 +39,8 @@ export const getCredentialHelper = (): string => {
 }
 
 const configureGitAuth = async (repoDir: string): Promise<void> => {
-  await execa('git', ['config', `credential.https://${NETLIFY_GIT_HOST}.helper`, ''], { cwd: repoDir })
-  await execa('git', ['config', '--add', `credential.https://${NETLIFY_GIT_HOST}.helper`, getCredentialHelper()], {
+  await execa('git', ['config', `credential.https://${getNetlifyGitHost()}.helper`, ''], { cwd: repoDir })
+  await execa('git', ['config', '--add', `credential.https://${getNetlifyGitHost()}.helper`, getCredentialHelper()], {
     cwd: repoDir,
   })
   await execa('git', ['config', 'http.postBuffer', '524288000'], { cwd: repoDir })
@@ -52,9 +52,9 @@ const cloneFromNetlifyGit = async (repoUrl: string, targetDir: string, debug: bo
       'git',
       [
         '-c',
-        `credential.https://${NETLIFY_GIT_HOST}.helper=`,
+        `credential.https://${getNetlifyGitHost()}.helper=`,
         '-c',
-        `credential.https://${NETLIFY_GIT_HOST}.helper=${getCredentialHelper()}`,
+        `credential.https://${getNetlifyGitHost()}.helper=${getCredentialHelper()}`,
         'clone',
         repoUrl,
         targetDir,
@@ -168,7 +168,7 @@ const cloneFromNetlifyGitService = async (
     return logAndThrowError('Could not determine account or site slug from the site.')
   }
 
-  const repoUrl = `https://${NETLIFY_GIT_HOST}/${accountSlug}/${siteSlug}.git`
+  const repoUrl = getNetlifyGitRepoUrl({ accountSlug, siteName: siteSlug })
   const targetDir = args.targetDir ?? (await getTargetDir(`./${siteSlug}`))
   const resolvedTargetDir = resolve(targetDir)
 

@@ -86,6 +86,7 @@ export const streamFunctions = (
   siteId: string,
   accessToken: string | null | undefined,
   onEntry: (entry: LogEntry) => void,
+  deployId?: string,
 ): (() => void) => {
   const sockets: ReturnType<typeof getWebSocket>[] = []
 
@@ -100,6 +101,7 @@ export const streamFunctions = (
           site_id: siteId,
           access_token: accessToken,
           account_id: fn.a,
+          scope: deployId ? `deploy:${deployId}` : undefined,
         }),
       )
     })

@@ -7,9 +7,11 @@ import {
   prepareSourceCommit,
   RemoteBuildError,
   resolveRemoteSource,
+  type PrepareOptions,
+  type RemoteSource,
 } from '../../../../../src/commands/deploy/remote/source.js'
 import type { SiteInfo } from '../../../../../src/utils/types.js'
-import { createGitSandbox, git, writeFiles, type GitSandbox } from '../../../../utils/git.js'
+import { createGitSandbox, git, listTree, writeFiles, type GitSandbox } from '../../../../utils/git.js'
 
 let sandbox: GitSandbox | undefined
 
@@ -32,17 +34,42 @@ const netlifyGitSettings = {
   repo_branch: 'main',
 }
 
+const NETLIFY_GIT_URL = 'https://git.netlify.com/my-team/my-site.git'
+
+const DRAFT_REF = /^refs\/netlify\/drafts\/[0-9a-f]{16}$/
+
+const prepare = (source: RemoteSource, dir: string, overrides: Partial<PrepareOptions> = {}) =>
+  prepareSourceCommit(source, {
+    workingDir: dir,
+    workTree: dir,
+    objectStore: join(dir, '..', 'store.git'),
+    production: false,
+    message: 'Deploy from Netlify CLI',
+    env: {},
+    getFallbackIdentity: () => Promise.resolve({ name: 'Netlify User', email: 'user@example.com' }),
+    ...overrides,
+  })
+
+const removeGitIdentity = async ({ root }: GitSandbox) => {
+  const config = join(root, 'gitconfig')
+  await git(root, 'config', '--file', config, '--remove-section', 'user')
+  await git(root, 'config', '--file', config, 'user.useConfigOnly', 'true')
+}
+
 describe('resolveRemoteSource', () => {
-  test('rejects projects without a repository', async () => {
+  test.each([
+    ['no build settings', undefined],
+    ['an empty repository URL', { repo_url: '' }],
+  ])('sets up Netlify Git for a project with %s', async (_, buildSettings) => {
     const { createDir } = await setup()
     const dir = await createDir('project')
 
-    await expect(resolveRemoteSource({ siteInfo: getSiteInfo(undefined), workingDir: dir })).rejects.toThrow(
-      RemoteBuildError,
-    )
-    await expect(resolveRemoteSource({ siteInfo: getSiteInfo({ repo_url: '' }), workingDir: dir })).rejects.toThrow(
-      RemoteBuildError,
-    )
+    expect(await resolveRemoteSource({ siteInfo: getSiteInfo(buildSettings), workingDir: dir })).toEqual({
+      kind: 'snapshot',
+      repoUrl: NETLIFY_GIT_URL,
+      productionBranch: 'main',
+      repoMissing: true,
+    })
   })
 
   test.each([
@@ -51,14 +78,72 @@ describe('resolveRemoteSource', () => {
       'repository URL',
       { provider: 'manual', repo_url: 'https://git.netlify.com/my-team/my-site.git', repo_branch: 'main' },
     ],
-  ])('rejects Netlify Git projects, identified by their %s, as not supported yet', async (_, buildSettings) => {
+  ])(
+    'snapshots a Netlify Git project, identified by its %s, from a directory that is not one of its clones',
+    async (_, buildSettings) => {
+      const { createClone } = await setup()
+      const dir = await createClone('project', { 'index.html': 'hi' })
+
+      const source = await resolveRemoteSource({ siteInfo: getSiteInfo(buildSettings), workingDir: dir })
+
+      expect(source).toEqual({
+        kind: 'snapshot',
+        productionBranch: 'main',
+        repoUrl: NETLIFY_GIT_URL,
+        repoMissing: false,
+      })
+    },
+  )
+})
+
+describe('resolveRemoteSource for a clone of the Netlify Git repository', () => {
+  const resolveClone = async (production?: boolean, change?: (dir: string) => Promise<void>) => {
     const { createClone } = await setup()
     const dir = await createClone('project', { 'index.html': 'hi' })
+    await git(dir, 'remote', 'add', 'netlify', NETLIFY_GIT_URL)
+    await change?.(dir)
+    return resolveRemoteSource({ siteInfo: getSiteInfo(netlifyGitSettings), workingDir: dir, production })
+  }
 
-    const result = resolveRemoteSource({ siteInfo: getSiteInfo(buildSettings), workingDir: dir })
+  test('pushes the clone through its Netlify Git remote', async () => {
+    expect(await resolveClone()).toMatchObject({
+      kind: 'clone',
+      repoUrl: NETLIFY_GIT_URL,
+      productionBranch: 'main',
+      remoteName: 'netlify',
+      clean: true,
+    })
+  })
 
-    await expect(result).rejects.toThrow(RemoteBuildError)
-    await expect(result).rejects.toThrow(/aren't supported yet for projects on Netlify Git/)
+  test("also recognises a remote at the project's own repository URL", async () => {
+    const { createClone } = await setup()
+    const dir = await createClone('project', { 'index.html': 'hi' })
+    await git(dir, 'remote', 'add', 'netlify', netlifyGitSettings.repo_url)
+
+    expect(await resolveRemoteSource({ siteInfo: getSiteInfo(netlifyGitSettings), workingDir: dir })).toMatchObject({
+      kind: 'clone',
+      remoteName: 'netlify',
+    })
+  })
+
+  test("snapshots instead of pushing to another project's Netlify Git remote", async () => {
+    const { createClone } = await setup()
+    const dir = await createClone('project', { 'index.html': 'hi' })
+    await git(dir, 'remote', 'add', 'netlify', 'https://git.netlify.com/my-team/other-site.git')
+
+    expect(await resolveRemoteSource({ siteInfo: getSiteInfo(netlifyGitSettings), workingDir: dir })).toMatchObject({
+      kind: 'snapshot',
+    })
+  })
+
+  test('treats untracked files as changes, since drafts include them', async () => {
+    expect(await resolveClone(false, (dir) => writeFiles(dir, { 'new.html': 'new' }))).toMatchObject({ clean: false })
+  })
+
+  test('refuses uncommitted changes for production', async () => {
+    await expect(resolveClone(true, (dir) => writeFiles(dir, { 'index.html': 'v2' }))).rejects.toThrow(
+      /You have uncommitted changes\. Commit them before deploying to production/,
+    )
   })
 })
 
@@ -88,7 +173,7 @@ describe('resolveRemoteSource for a project on a third-party git host', () => {
       branch: 'feature',
       untracked: [],
     })
-    expect(await prepareSourceCommit(source)).toEqual({ sha: head, branch: 'feature' })
+    expect(await prepare(source, dir)).toEqual({ sha: head, branch: 'feature' })
   })
 
   test('builds the production branch from the provider for production', async () => {
@@ -277,5 +362,159 @@ describe('resolveRemoteSource git check', () => {
     await expect(resolveGitHub(await createDir('project'))).rejects.toThrow(
       '--remote needs git 2.13 or later, but you have 2.12.5. Update git, then deploy again.',
     )
+  })
+  test.skipIf(process.platform === 'win32')('needs a newer git for Netlify Git projects', async () => {
+    const { createDir } = await setup()
+    const bin = await createDir('bin', { git: '#!/bin/sh\necho "git version 2.30.9"\n' })
+    await chmod(join(bin, 'git'), 0o755)
+    vi.stubEnv('PATH', bin)
+
+    await expect(
+      resolveRemoteSource({ siteInfo: getSiteInfo(netlifyGitSettings), workingDir: await createDir('project') }),
+    ).rejects.toThrow('--remote needs git 2.31 or later, but you have 2.30.9. Update git, then deploy again.')
+  })
+})
+
+describe('snapshot', () => {
+  const getSource = (remote: string): RemoteSource => ({
+    kind: 'snapshot',
+    repoUrl: remote,
+    productionBranch: 'main',
+    repoMissing: false,
+  })
+
+  test('production snapshots advance the production branch', async () => {
+    const { createDir, remote } = await setup()
+    const dir = await createDir('project', { 'index.html': 'v1' })
+
+    const first = await prepare(getSource(remote), dir, { production: true })
+    expect(first.pushedRef).toBe('refs/heads/main')
+    expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(first.sha)
+
+    await writeFiles(dir, { 'index.html': 'v2' })
+    const second = await prepare(getSource(remote), dir, { production: true })
+
+    expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(second.sha)
+    expect(await git(remote, 'rev-parse', `${second.sha}^`)).toBe(first.sha)
+    expect(second.diffSummary).toMatch(/1 file changed/)
+  })
+
+  test('drafts are pushed to their own ref on top of production', async () => {
+    const { createDir, remote } = await setup()
+    const dir = await createDir('project', { 'index.html': 'v1' })
+    const production = await prepare(getSource(remote), dir, { production: true })
+
+    await writeFiles(dir, { 'index.html': 'draft' })
+    const draft = await prepare(getSource(remote), dir, { message: 'Try a thing' })
+
+    expect(draft.pushedRef).toMatch(DRAFT_REF)
+    expect(await git(remote, 'rev-parse', draft.pushedRef ?? '')).toBe(draft.sha)
+    expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(production.sha)
+    expect(await git(remote, 'rev-parse', `${draft.sha}^`)).toBe(production.sha)
+    expect(await git(remote, 'log', '-1', '--format=%s', draft.sha)).toBe('Try a thing')
+  })
+
+  test('notifies before pushing, so builds already known for the commit can be told apart', async () => {
+    const { createDir, remote } = await setup()
+    const dir = await createDir('project', { 'index.html': 'v1' })
+    const seen: { sha: string; pushed: boolean }[] = []
+
+    const { sha } = await prepare(getSource(remote), dir, {
+      production: true,
+      beforePush: async (commitSha) => {
+        const pushed = await git(remote, 'rev-parse', '--verify', '--quiet', 'refs/heads/main').then(
+          () => true,
+          () => false,
+        )
+        seen.push({ sha: commitSha, pushed })
+      },
+    })
+
+    expect(seen).toEqual([{ sha, pushed: false }])
+  })
+
+  test('falls back to the Netlify user as author when git has no identity', async () => {
+    const created = await setup()
+    await removeGitIdentity(created)
+    const dir = await created.createDir('project', { 'index.html': 'v1' })
+
+    const { sha } = await prepare(getSource(created.remote), dir)
+
+    expect(await git(created.remote, 'log', '-1', '--format=%an <%ae>', sha)).toBe('Netlify User <user@example.com>')
+  })
+})
+
+describe('clone', () => {
+  const getSource = async (dir: string, clean = true): Promise<RemoteSource> => ({
+    kind: 'clone',
+    repoUrl: NETLIFY_GIT_URL,
+    productionBranch: 'main',
+    remoteName: 'origin',
+    head: await git(dir, 'rev-parse', 'HEAD'),
+    clean,
+  })
+
+  test('production pushes HEAD to the production branch', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await writeFiles(dir, { 'index.html': 'v2' })
+    await git(dir, 'commit', '--quiet', '--all', '--message', 'Update')
+    const head = await git(dir, 'rev-parse', 'HEAD')
+
+    expect(await prepare(await getSource(dir), dir, { production: true })).toEqual({
+      sha: head,
+      pushedRef: 'refs/heads/main',
+    })
+    expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(head)
+  })
+
+  test('production refuses when there is nothing new to push', async () => {
+    const { createClone } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+
+    await expect(prepare(await getSource(dir), dir, { production: true })).rejects.toThrow(/already at .*nothing new/)
+  })
+
+  test('production asks to pull when Netlify Git has commits the clone lacks', async () => {
+    const { createClone, remote, createDir } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    const other = await createDir('other')
+    await git(other, 'clone', '--quiet', remote, '.')
+    await writeFiles(other, { 'index.html': 'theirs' })
+    await git(other, 'commit', '--quiet', '--all', '--message', 'Theirs')
+    await git(other, 'push', '--quiet')
+    await writeFiles(dir, { 'index.html': 'ours' })
+    await git(dir, 'commit', '--quiet', '--all', '--message', 'Ours')
+
+    await expect(prepare(await getSource(dir), dir, { production: true })).rejects.toThrow(/Pull them/)
+  })
+
+  test('drafts of a clean tree push HEAD as is, to a new ref each time', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    const head = await git(dir, 'rev-parse', 'HEAD')
+
+    const first = await prepare(await getSource(dir), dir)
+    const second = await prepare(await getSource(dir), dir)
+
+    expect(first).toEqual({ sha: head, pushedRef: expect.stringMatching(DRAFT_REF) as string })
+    expect(second.pushedRef).not.toBe(first.pushedRef)
+    expect(await git(remote, 'rev-parse', second.pushedRef ?? '')).toBe(head)
+  })
+
+  test('drafts of a dirty tree commit it on top of HEAD without touching the clone', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'switch', '--quiet', '--create', 'feature')
+    await writeFiles(dir, { 'index.html': 'v2', 'new.html': 'new' })
+    const head = await git(dir, 'rev-parse', 'HEAD')
+    const status = await git(dir, 'status', '--porcelain')
+
+    const draft = await prepare(await getSource(dir, false), dir)
+
+    expect(await git(remote, 'rev-parse', `${draft.sha}^`)).toBe(head)
+    expect(await listTree(remote, draft.sha)).toEqual(['index.html', 'new.html'])
+    expect(await git(dir, 'rev-parse', 'HEAD')).toBe(head)
+    expect(await git(dir, 'status', '--porcelain')).toBe(status)
   })
 })

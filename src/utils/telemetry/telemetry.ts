@@ -102,7 +102,14 @@ export async function track(
     anonymousId: cliId,
     duration,
     status,
-    properties: { ...properties, nodejsVersion, cliVersion, ...getAgentProperties(), ...getCIProperties() },
+    properties: {
+      ...properties,
+      nodejsVersion,
+      cliVersion,
+      ...getAgentProperties(),
+      ...getCIProperties(),
+      is_agent_runner: Boolean(process.env.NETLIFY_AGENT_RUNNER_ID),
+    },
   }
 
   return send('track', defaultData)

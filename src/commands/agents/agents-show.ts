@@ -4,10 +4,12 @@ import { chalk, logAndThrowError, log, logJson } from '../../utils/command-helpe
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentRunner, AgentRunnerSession } from './types.js'
+import { shellQuote } from './output.js'
 import { formatDate, formatDuration, formatStatus, getAgentName } from './utils.js'
 
 interface AgentShowOptions extends OptionValues {
   json?: boolean
+  project?: string
 }
 
 export const agentsShow = async (id: string, options: AgentShowOptions, command: BaseCommand) => {
@@ -65,7 +67,7 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
       const sessionsResponse = await fetch(
         `${apiOpts.scheme ?? 'https'}://${
           apiOpts.host ?? api.host
-        }/api/v1/agent_runners/${id}/sessions?page=1&per_page=5`,
+        }/api/v1/agent_runners/${id}/sessions?page=1&per_page=5&order_by=desc`,
         {
           method: 'GET',
           headers: {
@@ -138,7 +140,8 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
       sessions.slice(0, 3).forEach((session, index) => {
         log(`  ${(index + 1).toString()}. ${formatStatus(session.state)} - ${session.title ?? 'No title'}`)
         if (session.result && session.state === 'done') {
-          const resultPreview = session.result.length > 100 ? session.result.substring(0, 100) + '...' : session.result
+          const result = session.result.trim().replace(/\s+/g, ' ')
+          const resultPreview = result.length > 100 ? result.substring(0, 100) + '...' : result
           log(`     ${chalk.dim(resultPreview)}`)
         }
       })
@@ -150,10 +153,21 @@ export const agentsShow = async (id: string, options: AgentShowOptions, command:
 
     log(``)
     log(chalk.bold('Actions:'))
+    const project = options.project ? ` --project ${shellQuote(options.project)}` : ''
+    const run = (subcommand: string, rest = '') => `netlify agents:${subcommand} ${agentRunner.id}${rest}${project}`
 
     if (agentRunner.state === 'running' || agentRunner.state === 'new') {
-      log(`  Stop: ${chalk.cyan(`netlify agents:stop ${agentRunner.id}`)}`)
+      log(`  Stop: ${chalk.cyan(run('stop'))}`)
     }
+
+    log(`  Activity: ${chalk.cyan(run('logs'))}`)
+    if (sessions?.[0]?.state === 'await_input') {
+      log(`  Answer the agent: ${chalk.cyan(run('answer'))}`)
+    }
+    if (agentRunner.has_result_diff) {
+      log(`  Changes: ${chalk.cyan(run('diff'))}`)
+    }
+    log(`  Send more work: ${chalk.cyan(run('follow-up', ' "…"'))}`)
 
     log(
       `  View in browser: ${chalk.blue(
