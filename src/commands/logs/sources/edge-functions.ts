@@ -77,6 +77,7 @@ export const streamEdgeFunctions = (
   accessToken: string | null | undefined,
   filterNames: string[],
   onEntry: (entry: LogEntry) => void,
+  onError?: (error: Error) => void,
 ): (() => void) => {
   const ws = getWebSocket(`${SOCKETEER_URL}/edge-function/logs`)
 
@@ -93,11 +94,16 @@ export const streamEdgeFunctions = (
 
   ws.on('message', (data: string) => {
     const logData = JSON.parse(data) as {
+      type?: string
       level: string
       message: string
       ts?: number
       function?: string
       request_path?: string
+    }
+    if (logData.type === 'error') {
+      onError?.(new Error(`Could not stream edge function logs: ${logData.message}`))
+      return
     }
     const name = logData.function ?? 'edge-function'
 

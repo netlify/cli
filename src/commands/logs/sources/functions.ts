@@ -87,6 +87,7 @@ export const streamFunctions = (
   accessToken: string | null | undefined,
   onEntry: (entry: LogEntry) => void,
   deployId?: string,
+  onError?: (error: Error) => void,
 ): (() => void) => {
   const sockets: ReturnType<typeof getWebSocket>[] = []
 
@@ -107,7 +108,11 @@ export const streamFunctions = (
     })
 
     ws.on('message', (data: string) => {
-      const logData = JSON.parse(data) as { level: string; message: string; ts?: number }
+      const logData = JSON.parse(data) as { type?: string; level: string; message: string; ts?: number }
+      if (logData.type === 'error') {
+        onError?.(new Error(`Could not stream logs for function ${fn.n}: ${logData.message}`))
+        return
+      }
       onEntry({
         source: 'function',
         name: fn.n,
