@@ -195,7 +195,8 @@ test('Takes the Netlify Server from its own manifest when that is fresh', async 
   })
 })
 
-// Checks the server's digest and returns the rest of its fields, to be compared exactly.
+// Checks the server's digest and returns the rest of its fields as we send them in the JSON body, to be
+// compared exactly.
 const serverFields = <T extends { sha: string }>(server: T | undefined): Omit<T, 'sha'> => {
   expect(server).toBeDefined()
 
@@ -204,7 +205,7 @@ const serverFields = <T extends { sha: string }>(server: T | undefined): Omit<T,
 
   expect(sha).toMatch(/^[0-9a-f]{64}$/)
 
-  return fields
+  return JSON.parse(JSON.stringify(fields)) as Omit<T, 'sha'>
 }
 
 test('Sends the instance size, routes and runtime version from the server manifest', async (t) => {
@@ -322,8 +323,17 @@ test('Omits the scale when the server manifest has none', async (t) => {
 
     const { server } = await hashWithServerManifest(builder, { instanceSize: 'large' })
 
-    expect(server).not.toHaveProperty('scale')
     expect(serverFields(server)).toStrictEqual({ instance_size: 'large' })
+  })
+})
+
+test('Sends sticky sessions from the server manifest', async (t) => {
+  await withSiteBuilder(t, async (builder) => {
+    await builder.withNetlifyToml({ config: {} }).build()
+
+    const { server } = await hashWithServerManifest(builder, { stickySessions: true })
+
+    expect(serverFields(server)).toStrictEqual({ sticky_sessions: true })
   })
 })
 

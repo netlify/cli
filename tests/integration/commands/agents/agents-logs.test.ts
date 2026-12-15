@@ -36,7 +36,7 @@ describe('agents:logs command', () => {
         expect(output).toContain('<!doctype html>')
         expect(output).toContain('Adding the contact page now.')
         expect(output).toContain('Added a contact page at /contact.')
-        expect(output).toContain('netlify agents:pull agent_runner_id')
+        expect(output).toContain('netlify agents:diff agent_runner_id')
       })
     })
   })

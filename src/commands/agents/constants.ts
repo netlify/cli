@@ -7,6 +7,7 @@ export const AVAILABLE_AGENTS = [
   { name: 'Claude', value: 'claude' },
   { name: 'Codex', value: 'codex' },
   { name: 'Antigravity', value: 'antigravity' },
+  { name: 'OpenCode', value: 'opencode' },
 ] as const
 
 /**

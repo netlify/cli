@@ -1447,6 +1447,7 @@ export const deploy = async (options: DeployOptionValues, command: BaseCommand) 
     results = await remoteDeploy({
       api,
       workingDir,
+      repositoryRoot: command.netlify.repositoryRoot,
       options,
       siteData,
       deployToProduction,

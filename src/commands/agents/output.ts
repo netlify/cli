@@ -82,7 +82,6 @@ export const formatSessionOutcome = (session: AgentRunnerSession, runId: string)
       '',
       chalk.bold('Next:'),
       `  Changes:   ${chalk.cyan(`netlify agents:diff ${runId}`)}`,
-      `  Work here: ${chalk.cyan(`netlify agents:pull ${runId}`)}`,
       `  Continue:  ${chalk.cyan(`netlify agents:follow-up ${runId} "…"`)}`,
     )
   }

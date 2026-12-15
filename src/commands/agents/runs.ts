@@ -96,20 +96,6 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     return (await response.json()) as AgentRunnerSession
   }
 
-  const listSessions = async (id: string): Promise<AgentRunnerSession[]> => {
-    const sessions: AgentRunnerSession[] = []
-    for (let page = 1; ; page++) {
-      const batch = (await api.listAgentRunnerSessions({
-        agent_runner_id: id,
-        page,
-        per_page: 100,
-      })) as unknown as AgentRunnerSession[]
-      sessions.push(...batch)
-      if (batch.length < 100) break
-    }
-    return sessions.sort((a, b) => a.created_at.localeCompare(b.created_at))
-  }
-
   const getLatestSession = async (id: string): Promise<AgentRunnerSession | undefined> => {
     const sessions = (await api.listAgentRunnerSessions({
       agent_runner_id: id,
@@ -152,6 +138,19 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
     return response.text()
   }
 
+  // Not in the public OpenAPI spec yet.
+  const getNativeSessionUrl = async (id: string, sessionId: string): Promise<string | undefined> => {
+    const response = await fetchRaw(`/agent_runners/${id}/sessions/${sessionId}/native_session`)
+    if (response.status === 404) return undefined
+    return ((await response.json()) as { download_url: string }).download_url
+  }
+
+  const download = async (url: string): Promise<Buffer> => {
+    const response = await fetch(url, { agent })
+    if (!response.ok) throw new Error(`Download failed: HTTP ${response.status.toString()}`)
+    return Buffer.from(await response.arrayBuffer())
+  }
+
   const followSession = async (
     id: string,
     sessionId: string,
@@ -183,11 +182,12 @@ export const createRunsClient = ({ api, apiOpts }: Pick<NetlifyOptions, 'api' | 
   return {
     getRun,
     getSession,
-    listSessions,
     getLatestSession,
     resolveSession,
     getRunDiff,
     getSessionDiff,
+    getNativeSessionUrl,
+    download,
     followSession,
   }
 }

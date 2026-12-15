@@ -1,8 +1,8 @@
 import { Readable, Writable } from 'stream'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { parseGitCredentialInput, writeCredentials } from '../../../../src/commands/git-credential/git-credential.js'
-import { NETLIFY_GIT_HOST } from '../../../../src/utils/netlify-git.js'
+import { getNetlifyGitHost } from '../../../../src/utils/netlify-git.js'
 
 describe('git-credential command', () => {
   describe('parseGitCredentialInput', () => {
@@ -77,9 +77,15 @@ describe('git-credential command', () => {
     })
   })
 
-  describe('NETLIFY_GIT_HOST', () => {
-    it('is the correct host', () => {
-      expect(NETLIFY_GIT_HOST).toBe('git.netlify.com')
+  describe('getNetlifyGitHost', () => {
+    it('is git.netlify.com by default', () => {
+      expect(getNetlifyGitHost()).toBe('git.netlify.com')
+    })
+
+    it('can be overridden with NETLIFY_GIT_HOST', () => {
+      vi.stubEnv('NETLIFY_GIT_HOST', 'git.staging.example')
+      expect(getNetlifyGitHost()).toBe('git.staging.example')
+      vi.unstubAllEnvs()
     })
   })
 })
