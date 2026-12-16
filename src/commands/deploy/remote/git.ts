@@ -268,7 +268,14 @@ export const commitWorkTree = async (
 
 /** Returns whether the push moved `ref`, as opposed to finding it already up to date. */
 export const pushCommit = async (ctx: GitContext, remote: string, source: string, ref: string): Promise<boolean> => {
-  const { exitCode, stdout, stderr } = await run(ctx, ['push', '--porcelain', remote, `${source}:${ref}`])
+  // `push.followTags` would otherwise also push the user's unpushed tags, e.g. starting a release.
+  const { exitCode, stdout, stderr } = await run(ctx, [
+    'push',
+    '--porcelain',
+    '--no-follow-tags',
+    remote,
+    `${source}:${ref}`,
+  ])
   if (exitCode === 0) {
     return !stdout.split('\n').some((line) => line.startsWith('=\t') && line.includes(`:${ref}\t`))
   }

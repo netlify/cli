@@ -645,6 +645,18 @@ describe('forge', () => {
     expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(main)
   })
 
+  test("pushes only the hidden ref, even with the clone's push.followTags", async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'config', 'push.followTags', 'true')
+    await git(dir, 'commit', '--quiet', '--allow-empty', '--message', 'Release')
+    await git(dir, 'tag', '--annotate', 'v1.0.0', '--message', 'v1.0.0')
+
+    const commit = await prepare(await resolveForge(dir, remote), dir)
+
+    expect(await git(remote, 'for-each-ref', '--format=%(refname)', 'refs/netlify', 'refs/tags')).toBe(commit.pushedRef)
+  })
+
   test('pushes an unpushed HEAD of a clean clone as is', async () => {
     const { createClone, remote } = await setup()
     const dir = await createClone('project', { 'index.html': 'v1' })
