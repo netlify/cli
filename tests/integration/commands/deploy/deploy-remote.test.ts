@@ -432,9 +432,7 @@ describe('deploy --remote', () => {
       await writeFile(join(builder.directory, 'index.html'), '<h1>Uncommitted</h1>')
 
       await expect(deployRemoteJson(builder, harness)).rejects.toThrow(
-        new RegExp(
-          `Your repository ${project.forge} is public\\..*Pass --yes or run this command in an interactive terminal`,
-        ),
+        `Your repository ${project.forge} is public. Deploying your uncommitted changes or unpushed commits pushes them to it, where anyone can read them. Pass --yes or run this command in an interactive terminal to confirm`,
       )
       expect(await listNetlifyRefs(project.forge)).toBe('')
       expect(harness.buildRequests).toEqual([])
