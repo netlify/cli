@@ -1609,6 +1609,53 @@ describe.concurrent('deploy command', () => {
     })
   })
 
+  test('should send the agent runner commit ref in the update deploy request', async (t) => {
+    await withMockDeploy(async (mockApi, deployState) => {
+      await withSiteBuilder(t, async (builder) => {
+        builder.withContentFile({
+          path: 'public/index.html',
+          content: '<h1>test</h1>',
+        })
+
+        await builder.build()
+
+        await callCli(
+          ['deploy', '--json', '--no-build', '--dir', 'public'],
+          getCLIOptions({
+            apiUrl: mockApi.apiUrl,
+            builder,
+            env: { NETLIFY_AGENT_RUNNER_COMMIT_REF: '0123456789abcdef0123456789abcdef01234567' },
+          }),
+        ).then(parseDeploy)
+
+        expect(deployState.getDeployBody()?.commit_ref).toBe('0123456789abcdef0123456789abcdef01234567')
+        expect(deployState.getCreateDeployBody()).not.toHaveProperty('commit_ref')
+      })
+    })
+  })
+
+  test('should not send a commit ref in the update deploy request without the agent runner commit ref', async (t) => {
+    await withMockDeploy(async (mockApi, deployState) => {
+      await withSiteBuilder(t, async (builder) => {
+        builder.withContentFile({
+          path: 'public/index.html',
+          content: '<h1>test</h1>',
+        })
+
+        await builder.build()
+
+        await callCli(
+          ['deploy', '--json', '--no-build', '--dir', 'public'],
+          getCLIOptions({ apiUrl: mockApi.apiUrl, builder }),
+        ).then(parseDeploy)
+
+        const body = deployState.getDeployBody()
+        expect(body).not.toBeNull()
+        expect(body).not.toHaveProperty('commit_ref')
+      })
+    })
+  })
+
   test('should include build_version in deploy body', async (t) => {
     await withMockDeploy(async (mockApi, deployState) => {
       await withSiteBuilder(t, async (builder) => {

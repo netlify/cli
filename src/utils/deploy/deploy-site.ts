@@ -15,6 +15,7 @@ import {
   DEFAULT_MAX_RETRY,
   DEFAULT_SYNC_LIMIT,
 } from './constants.js'
+import { getAgentRunnerCommitRefFields } from './deploy-source.js'
 import { hashConfig } from './hash-config.js'
 import hashEdgeFunctions from './hash-edge-functions.js'
 import hashFiles from './hash-files.js'
@@ -215,6 +216,7 @@ For more information, visit https://ntl.fyi/cli-native-modules.`)
       framework: primaryFramework?.id ?? 'unknown',
       framework_version: primaryFramework?.detected.package?.version?.toString() ?? 'unknown',
       build_version: getNetlifyBuildVersion(),
+      ...getAgentRunnerCommitRefFields(),
     },
   }
   const cleanedParams: Partial<Omit<typeof params, 'body'>> & { body: Partial<typeof params.body> } =

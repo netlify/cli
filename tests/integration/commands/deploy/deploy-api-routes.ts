@@ -46,6 +46,7 @@ interface DeployBody {
   framework?: string
   framework_version?: string
   build_version?: string
+  commit_ref?: string
 }
 
 interface CreateDeployBody {
