@@ -1,6 +1,6 @@
 import process from 'process'
 
-import { Option, CommanderError } from 'commander'
+import { Option, type CommanderError } from 'commander'
 import envinfo from 'envinfo'
 import { closest } from 'fastest-levenshtein'
 import { confirm } from '@inquirer/prompts'
@@ -53,7 +53,7 @@ import { createSitesCommand } from './sites/index.js'
 import { createStatusCommand } from './status/index.js'
 import { createSwitchCommand } from './switch/index.js'
 import { createTeamsCommand } from './teams/index.js'
-import { AddressInUseError } from './types.js'
+import type { AddressInUseError } from './types.js'
 import { createUnlinkCommand } from './unlink/index.js'
 import { createWatchCommand } from './watch/index.js'
 import terminalLink from 'terminal-link'
@@ -150,13 +150,17 @@ ${USER_AGENT}
 `
 }
 
+type MainOptionValues = {
+  telemetryDisable?: boolean
+  telemetryEnable?: boolean
+  verbose?: boolean
+  version?: boolean
+}
+
 /**
  * The main CLI command without any command (root action)
- * @param {import('commander').OptionValues} options
- * @param {import('./base-command.js').default} command
  */
-// @ts-expect-error TS(7006) FIXME: Parameter 'options' implicitly has an 'any' type.
-const mainCommand = async function (options, command) {
+const mainCommand = async function (options: MainOptionValues, command: BaseCommand) {
   const globalConfig = await getGlobalConfigStore()
 
   if (options.telemetryDisable) {
@@ -189,7 +193,6 @@ const mainCommand = async function (options, command) {
 
   if (command.args[0] === 'help') {
     if (command.args[1]) {
-      // @ts-expect-error TS(7006) FIXME: Parameter 'cmd' implicitly has an 'any' type.
       const subCommand = command.commands.find((cmd) => cmd.name() === command.args[1])
       if (!subCommand) {
         return logAndThrowError(`command ${command.args[1]} not found`)
@@ -203,7 +206,6 @@ const mainCommand = async function (options, command) {
     ` ${chalk.yellow(BANG)}   Warning: ${chalk.yellow(command.args[0])} is not a ${command.name()} command.\n`,
   )
 
-  // @ts-expect-error TS(7006) FIXME: Parameter 'cmd' implicitly has an 'any' type.
   const allCommands = command.commands.map((cmd) => cmd.name())
   const suggestion = closest(command.args[0], allCommands)
 

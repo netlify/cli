@@ -5,7 +5,7 @@ import path from 'path'
 import { ARCHIVE_FORMAT, zipFunction, listFunction, type FunctionResult } from '@netlify/zip-it-and-ship-it'
 // TODO(serhalp): Export this type from zisi
 import type { FeatureFlags } from '@netlify/zip-it-and-ship-it/dist/feature_flags.js'
-import { type MemoizeCache, memoize } from '@netlify/dev-utils'
+import { memoize } from '@netlify/dev-utils'
 import decache from 'decache'
 import { readPackageUp } from 'read-package-up'
 import sourceMapSupport from 'source-map-support'
@@ -15,7 +15,7 @@ import { SERVE_FUNCTIONS_FOLDER } from '../../../../../utils/functions/functions
 import { getPathInProject } from '../../../../settings.js'
 import { type NormalizedFunctionsConfig, normalizeFunctionsConfig } from '../../../config.js'
 import type NetlifyFunction from '../../../netlify-function.js'
-import type { BaseBuildResult } from '../../index.js'
+import type { BaseBuildResult, BuildCache } from '../../index.js'
 import type { JsBuildResult } from '../index.js'
 
 const require = createRequire(import.meta.url)
@@ -46,7 +46,7 @@ const buildFunction = async ({
   projectRoot,
   targetDirectory,
 }: {
-  cache: MemoizeCache<FunctionResult>
+  cache: BuildCache
   config: NormalizedFunctionsConfig
   featureFlags: FeatureFlags
   // This seems like it should be `ZisiBuildResult` but it's technically referenced from `detectZisiBuilder` so TS
@@ -137,8 +137,8 @@ type FunctionMetadata = NonNullable<Awaited<ReturnType<typeof getFunctionMetadat
 const clearFunctionsCache = (functionsPath: string) => {
   Object.keys(require.cache)
     .filter((key) => key.startsWith(functionsPath))
-    // @ts-expect-error(serhalp) -- `decache` is typed but TS thinks it isn't callable. Investigate.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- What in the world is going on?
+    // @ts-expect-error FIXME(decache): types only declare `export default` for a CommonJS `module.exports =` function
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- the call is untyped because of the error above
     .forEach((key) => decache(key))
 }
 
@@ -186,7 +186,7 @@ export default async function detectZisiBuilder({
 }) {
   const functionsConfig = netlifyConfigToZisiConfig({ config, projectRoot })
 
-  // @ts-expect-error(serhalp) -- We seem to be incorrectly using this function, but it seems to work... Investigate.
+  // @ts-expect-error FIXME: `readPackageUp` takes an options object, so it ignores this path and searches from the cwd
   const packageJson = await readPackageUp(func.mainFile)
   const hasTypeModule = packageJson?.packageJson.type === 'module'
 
@@ -219,7 +219,7 @@ export default async function detectZisiBuilder({
 
   const targetDirectory = await getTargetDirectory({ projectRoot, errorExit })
 
-  const build = async ({ cache = {} }: { cache?: MemoizeCache<FunctionResult> }) =>
+  const build = async ({ cache = {} }: { cache?: BuildCache }) =>
     buildFunction({
       cache,
       config: functionsConfig,

@@ -1,4 +1,3 @@
-import type { OptionValues } from 'commander'
 import { checkbox, input, select } from '@inquirer/prompts'
 
 import { chalk, exit, log, logAndThrowError, logError, logJson } from '../../utils/command-helpers.js'
@@ -9,14 +8,7 @@ import { followAndReport } from './agents-logs.js'
 import { formatPendingInteraction } from './output.js'
 import { createRunsClient, findPendingInteraction, type PendingInteraction } from './runs.js'
 import type { AgentRunnerQuestion } from './types.js'
-
-interface AgentAnswerOptions extends OptionValues {
-  session?: string
-  skip?: boolean
-  instruction?: string
-  wait?: boolean
-  json?: boolean
-}
+import type { AgentsAnswerOptionValues } from './option_values.js'
 
 type Answer = string | string[] | null
 
@@ -74,7 +66,7 @@ const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boo
 export const agentsAnswer = async (
   id: string,
   answers: string[],
-  options: AgentAnswerOptions,
+  options: AgentsAnswerOptionValues,
   command: BaseCommand,
 ) => {
   await command.authenticate()

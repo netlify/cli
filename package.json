@@ -1,6 +1,6 @@
 {
   "name": "netlify-cli",
-  "version": "27.29.0",
+  "version": "27.30.2",
   "description": "Netlify command line tool",
   "keywords": [
     "api",
@@ -55,7 +55,7 @@
     "@fastify/static": "^10.0.0",
     "@inquirer/prompts": "^8.7.2",
     "@netlify/ai": "^1.0.2",
-    "@netlify/api": "^15.1.7",
+    "@netlify/api": "^15.1.8",
     "@netlify/blobs": "^11.1.9",
     "@netlify/build": "^37.11.0",
     "@netlify/build-info": "^11.3.1",

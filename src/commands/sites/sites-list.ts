@@ -1,12 +1,11 @@
-import { OptionValues } from 'commander'
-
 import { listSites } from '../../lib/api.js'
 import { startSpinner } from '../../lib/spinner.js'
 import { chalk, log, logJson } from '../../utils/command-helpers.js'
-import { SiteInfo } from '../../utils/types.js'
-import BaseCommand from '../base-command.js'
+import type { SiteInfo } from '../../utils/types.js'
+import type BaseCommand from '../base-command.js'
+import type { SitesListOptionValues } from './option_values.js'
 
-export const sitesList = async (options: OptionValues, command: BaseCommand) => {
+export const sitesList = async (options: SitesListOptionValues, command: BaseCommand) => {
   const { api } = command.netlify
   let spinner
   if (!options.json) {
@@ -67,4 +66,5 @@ Count: ${logSites.length}
       log(`─────────────────────────────────────────────────`)
     })
   }
+  return undefined
 }

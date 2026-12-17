@@ -1,10 +1,20 @@
-import type { OptionValues } from 'commander'
-
 import { chalk } from '../../utils/command-helpers.js'
 import requiresSiteInfoWithProject from '../../utils/hooks/requires-site-info-with-project.js'
 import type BaseCommand from '../base-command.js'
+import type {
+  AgentsAnswerOptionValues,
+  AgentsCreateOptionValues,
+  AgentsDiffOptionValues,
+  AgentsFollowUpOptionValues,
+  AgentsListOptionValues,
+  AgentsLogsOptionValues,
+  AgentsOptionValues,
+  AgentsResumeOptionValues,
+  AgentsShowOptionValues,
+  AgentsStopOptionValues,
+} from './option_values.js'
 
-const agents = (_options: OptionValues, command: BaseCommand) => {
+const agents = (_options: AgentsOptionValues, command: BaseCommand) => {
   command.help()
 }
 
@@ -28,7 +38,7 @@ export const createAgentsCommand = (program: BaseCommand) => {
       'netlify agents:create -p "Update README" -a codex -b feature-branch',
       'netlify agents:create "Add tests" --project my-site-name',
     ])
-    .action(async (prompt: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (prompt: string, options: AgentsCreateOptionValues, command: BaseCommand) => {
       const { agentsCreate } = await import('./agents-create.js')
       await agentsCreate(prompt, options, command)
     })
@@ -41,7 +51,7 @@ export const createAgentsCommand = (program: BaseCommand) => {
     .option('--project <project>', 'project ID or name (if not in a linked directory)')
     .hook('preAction', requiresSiteInfoWithProject)
     .addExamples(['netlify agents:list', 'netlify agents:list --status running', 'netlify agents:list --json'])
-    .action(async (options: OptionValues, command: BaseCommand) => {
+    .action(async (options: AgentsListOptionValues, command: BaseCommand) => {
       const { agentsList } = await import('./agents-list.js')
       await agentsList(options, command)
     })
@@ -57,7 +67,7 @@ export const createAgentsCommand = (program: BaseCommand) => {
       'netlify agents:show 60c7c3b3e7b4a0001f5e4b3a',
       'netlify agents:show 60c7c3b3e7b4a0001f5e4b3a --json',
     ])
-    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, options: AgentsShowOptionValues, command: BaseCommand) => {
       const { agentsShow } = await import('./agents-show.js')
       await agentsShow(id, options, command)
     })
@@ -70,7 +80,7 @@ export const createAgentsCommand = (program: BaseCommand) => {
     .option('--project <project>', 'project ID or name (if not in a linked directory)')
     .hook('preAction', requiresSiteInfoWithProject)
     .addExamples(['netlify agents:stop 60c7c3b3e7b4a0001f5e4b3a'])
-    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, options: AgentsStopOptionValues, command: BaseCommand) => {
       const { agentsStop } = await import('./agents-stop.js')
       await agentsStop(id, options, command)
     })
@@ -93,7 +103,7 @@ Prints the activity log of the run's latest session (or --session). With --follo
       'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --follow',
       'netlify agents:logs 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b --full',
     ])
-    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, options: AgentsLogsOptionValues, command: BaseCommand) => {
       const { agentsLogs } = await import('./agents-logs.js')
       await agentsLogs(id, options, command)
     })
@@ -118,7 +128,7 @@ Without answers, prompts for them interactively; in a non-interactive shell it p
       'netlify agents:answer 60c7c3b3e7b4a0001f5e4b3a "Create a menu page" "Email signup form" --wait',
       'netlify agents:answer 60c7c3b3e7b4a0001f5e4b3a --skip --instruction "Use your best judgement"',
     ])
-    .action(async (id: string, answers: string[], options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, answers: string[], options: AgentsAnswerOptionValues, command: BaseCommand) => {
       const { agentsAnswer } = await import('./agents-answer.js')
       await agentsAnswer(id, answers, options, command)
     })
@@ -146,10 +156,12 @@ Starts a new session on the run with the same agent and model as the last one, u
       'netlify agents:follow-up 60c7c3b3e7b4a0001f5e4b3a "Add tests" --wait',
       'netlify agents:continue 60c7c3b3e7b4a0001f5e4b3a --ask "Which files did you change and why?"',
     ])
-    .action(async (id: string, prompt: string | undefined, options: OptionValues, command: BaseCommand) => {
-      const { agentsFollowUp } = await import('./agents-follow-up.js')
-      await agentsFollowUp(id, prompt, options, command)
-    })
+    .action(
+      async (id: string, prompt: string | undefined, options: AgentsFollowUpOptionValues, command: BaseCommand) => {
+        const { agentsFollowUp } = await import('./agents-follow-up.js')
+        await agentsFollowUp(id, prompt, options, command)
+      },
+    )
 
   program
     .command('agents:diff')
@@ -167,7 +179,7 @@ Prints the whole run's changes, or one session's with --session. Output is a pla
       'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a --session 60c7c3b3e7b4a0001f5e4b3b',
       'netlify agents:diff 60c7c3b3e7b4a0001f5e4b3a | git apply --3way --allow-empty',
     ])
-    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, options: AgentsDiffOptionValues, command: BaseCommand) => {
       const { agentsDiff } = await import('./agents-diff.js')
       await agentsDiff(id, options, command)
     })
@@ -192,7 +204,7 @@ Saves the run’s conversation where its agent’s CLI (Claude Code, Codex, Anti
       'netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --json',
       'netlify agents:resume 60c7c3b3e7b4a0001f5e4b3a --stdout | jq -c \'select(.type == "assistant")\'',
     ])
-    .action(async (id: string, options: OptionValues, command: BaseCommand) => {
+    .action(async (id: string, options: AgentsResumeOptionValues, command: BaseCommand) => {
       const { agentsResume } = await import('./agents-resume.js')
       await agentsResume(id, options, command)
     })
