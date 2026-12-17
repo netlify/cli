@@ -71,6 +71,43 @@ describe.concurrent('functions:create command', async () => {
     })
   })
 
+  test('should not update project settings with the new function directory when --offline is set', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl, requests }) => {
+        const childProcess = execa(cliPath, ['functions:create', '--offline'], getCLIOptions({ apiUrl, builder }))
+
+        handleQuestions(childProcess, [
+          {
+            question: "Select the type of function you'd like to create",
+            answer: answerWithValue(DOWN),
+          },
+          {
+            question: 'Enter the path, relative to your project',
+            answer: answerWithValue('test/functions'),
+          },
+          {
+            question: 'Select the language of your function',
+            answer: CONFIRM,
+          },
+          {
+            question: 'Pick a template',
+            answer: CONFIRM,
+          },
+          {
+            question: 'Name your function',
+            answer: CONFIRM,
+          },
+        ])
+
+        await childProcess
+
+        expect(existsSync(`${builder.directory}/test/functions/hello-world/hello-world.mjs`)).toBe(true)
+        expect(requests.filter((request) => request.method === 'PATCH')).toEqual([])
+      })
+    })
+  })
+
   test('should create a new edge function directory when none is found', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       await builder.build()

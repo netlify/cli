@@ -292,7 +292,7 @@ const ensureEdgeFuncDirExists = function (command) {
  * @returns {Promise<string>} - functions directory or throws an error
  */
 // @ts-expect-error TS(7006) FIXME: Parameter 'command' implicitly has an 'any' type.
-const promptFunctionsDirectory = async (command) => {
+const promptFunctionsDirectory = async (command, offline) => {
   const { api, relConfigFilePath, site } = command.netlify
   log(`\n${NETLIFYDEVLOG} functions directory not specified in ${relConfigFilePath} or UI settings`)
 
@@ -306,6 +306,13 @@ const promptFunctionsDirectory = async (command) => {
     message: 'Enter the path, relative to your project, where your functions should live:',
     default: 'netlify/functions',
   })
+
+  if (offline) {
+    log(
+      `${NETLIFYDEVLOG} offline: functions directory ${chalk.magenta.inverse(functionsDir)} not saved to project settings`,
+    )
+    return functionsDir
+  }
 
   try {
     log(`${NETLIFYDEVLOG} updating project settings with ${chalk.magenta.inverse(functionsDir)}`)
@@ -332,10 +339,10 @@ const promptFunctionsDirectory = async (command) => {
  * @returns {Promise<string>} - functions directory or throws an error
  */
 // @ts-expect-error TS(7006) FIXME: Parameter 'command' implicitly has an 'any' type.
-const ensureFunctionDirExists = async function (command) {
+const ensureFunctionDirExists = async function (command, offline) {
   const { config } = command.netlify
   const functionsDirHolder =
-    config.functionsDirectory || join(command.workingDir, await promptFunctionsDirectory(command))
+    config.functionsDirectory || join(command.workingDir, await promptFunctionsDirectory(command, offline))
   const relFunctionsDirHolder = relative(command.workingDir, functionsDirHolder)
 
   if (!fs.existsSync(functionsDirHolder)) {
@@ -697,7 +704,9 @@ export const functionsCreate = async (name: string, options: OptionValues, comma
   }
 
   const functionsDir =
-    functionType === 'edge' ? await ensureEdgeFuncDirExists(command) : await ensureFunctionDirExists(command)
+    functionType === 'edge'
+      ? await ensureEdgeFuncDirExists(command)
+      : await ensureFunctionDirExists(command, Boolean(options.offline))
 
   /* either download from URL or scaffold from template */
   const mainFunc = options.url ? downloadFromURL : scaffoldFromTemplate
