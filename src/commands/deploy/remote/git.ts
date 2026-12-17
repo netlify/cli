@@ -2,7 +2,7 @@ import { execFile, type ExecFileException } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 import semver from 'semver'
@@ -116,14 +116,22 @@ const tryGit = async (ctx: GitContext, args: string[]): Promise<string> => {
   return exitCode === 0 ? stdout.trim() : ''
 }
 
-interface Remote {
+export interface Remote {
   name: string
   url: string
+  /** Where a push by this remote's name goes: `pushurl` and `pushInsteadOf` can make it differ from `url`. */
+  pushUrls: string[]
 }
 
 export const getRemotes = async (ctx: GitContext): Promise<Remote[]> => {
   const names = (await tryGit(ctx, ['remote'])).split('\n').filter(Boolean)
-  return Promise.all(names.map(async (name) => ({ name, url: await git(ctx, ['remote', 'get-url', name]) })))
+  return Promise.all(
+    names.map(async (name) => ({
+      name,
+      url: await git(ctx, ['remote', 'get-url', name]),
+      pushUrls: (await git(ctx, ['remote', 'get-url', '--push', '--all', name])).split('\n').filter(Boolean),
+    })),
+  )
 }
 
 export const getHead = (ctx: GitContext): Promise<string> => tryGit(ctx, ['rev-parse', '--verify', 'HEAD'])
@@ -159,6 +167,15 @@ const listRemoteBranches = async (ctx: GitContext, filter: string[]): Promise<st
 export const getRemoteBranchesContaining = (ctx: GitContext, sha: string): Promise<string[]> =>
   listRemoteBranches(ctx, ['--contains', sha])
 
+export const getRemoteBranches = (ctx: GitContext): Promise<string[]> => listRemoteBranches(ctx, [])
+
+const initBareRepository = async (ctx: GitContext, gitDir: string): Promise<void> => {
+  if (!existsSync(join(gitDir, 'HEAD'))) {
+    // An empty template keeps the user's `init.templateDir` hooks out of a repository they never see.
+    await git(ctx, ['init', '--bare', '--quiet', '--template=', gitDir])
+  }
+}
+
 /**
  * Opens (creating if needed) the bare repository at `gitDir` as the object store for snapshots of
  * `workTree`. It lives outside the project, so project content can't plant config or hooks in it.
@@ -168,10 +185,7 @@ export const openObjectStore = async (
   workTree: string,
   { env, onCommand }: Omit<GitContext, 'cwd'> = {},
 ): Promise<GitContext> => {
-  if (!existsSync(join(gitDir, 'HEAD'))) {
-    // An empty template keeps the user's `init.templateDir` hooks out of a repository they never see.
-    await git({ cwd: workTree, env, onCommand }, ['init', '--bare', '--quiet', '--template=', gitDir])
-  }
+  await initBareRepository({ cwd: workTree, env, onCommand }, gitDir)
   await mkdir(join(gitDir, 'info'), { recursive: true })
   await writeFile(join(gitDir, 'info', 'exclude'), DEFAULT_EXCLUDED.map((pattern) => `${pattern}\n`).join(''))
 
@@ -179,6 +193,35 @@ export const openObjectStore = async (
   // https://git-scm.com/docs/git#Documentation/git.txt-GITDIR
   return { cwd: workTree, env: { ...env, GIT_DIR: gitDir, GIT_WORK_TREE: workTree }, onCommand }
 }
+
+// Git splits this variable on the path delimiter, but reads a double-quoted entry whole.
+const toAlternateObjectDirectory = (dir: string) => (dir.includes(delimiter) ? JSON.stringify(dir) : dir)
+
+// Snapshot commits go into the store so the clone stays untouched. Pushes use the clone's own objects,
+// though: a pre-push hook that fetches must write there, or the clone's refs point at missing objects.
+export const withObjectStore = async (
+  ctx: GitContext,
+  objectStore: string,
+): Promise<{ commit: GitContext; read: GitContext }> => {
+  const cloneObjects = resolve(ctx.cwd, await git(ctx, ['rev-parse', '--git-path', 'objects']))
+  await initBareRepository(ctx, objectStore)
+  const storeObjects = join(objectStore, 'objects')
+  return {
+    commit: {
+      ...ctx,
+      env: {
+        ...ctx.env,
+        GIT_OBJECT_DIRECTORY: storeObjects,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: toAlternateObjectDirectory(cloneObjects),
+      },
+    },
+    read: { ...ctx, env: { ...ctx.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: toAlternateObjectDirectory(storeObjects) } },
+  }
+}
+
+// `--git-path` follows `core.hooksPath`, as git does when it runs hooks.
+export const hasPrePushHook = async (ctx: GitContext): Promise<boolean> =>
+  existsSync(resolve(ctx.cwd, await git(ctx, ['rev-parse', '--git-path', 'hooks/pre-push'])))
 
 /** Fetches `branch` from `remote` so it can be a parent, and returns its commit, or '' if it doesn't exist yet. */
 export const fetchBranchHead = async (ctx: GitContext, remote: string, branch: string): Promise<string> => {
@@ -225,7 +268,14 @@ export const commitWorkTree = async (
 
 /** Returns whether the push moved `ref`, as opposed to finding it already up to date. */
 export const pushCommit = async (ctx: GitContext, remote: string, source: string, ref: string): Promise<boolean> => {
-  const { exitCode, stdout, stderr } = await run(ctx, ['push', '--porcelain', remote, `${source}:${ref}`])
+  // `push.followTags` would otherwise also push the user's unpushed tags, e.g. starting a release.
+  const { exitCode, stdout, stderr } = await run(ctx, [
+    'push',
+    '--porcelain',
+    '--no-follow-tags',
+    remote,
+    `${source}:${ref}`,
+  ])
   if (exitCode === 0) {
     return !stdout.split('\n').some((line) => line.startsWith('=\t') && line.includes(`:${ref}\t`))
   }

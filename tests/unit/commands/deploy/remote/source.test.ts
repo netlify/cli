@@ -1,4 +1,5 @@
-import { chmod } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -126,6 +127,17 @@ describe('resolveRemoteSource for a clone of the Netlify Git repository', () => 
     })
   })
 
+  test('snapshots instead of pushing through a Netlify Git remote whose push URL is another repository', async () => {
+    const { createClone, root } = await setup()
+    const dir = await createClone('project', { 'index.html': 'hi' })
+    await git(dir, 'remote', 'add', 'netlify', NETLIFY_GIT_URL)
+    await git(dir, 'config', 'remote.netlify.pushurl', join(root, 'elsewhere.git'))
+
+    expect(await resolveRemoteSource({ siteInfo: getSiteInfo(netlifyGitSettings), workingDir: dir })).toMatchObject({
+      kind: 'snapshot',
+    })
+  })
+
   test("snapshots instead of pushing to another project's Netlify Git remote", async () => {
     const { createClone } = await setup()
     const dir = await createClone('project', { 'index.html': 'hi' })
@@ -171,7 +183,6 @@ describe('resolveRemoteSource for a project on a third-party git host', () => {
       repoUrl: remote,
       head,
       branch: 'feature',
-      untracked: [],
     })
     expect(await prepare(source, dir)).toEqual({ sha: head, branch: 'feature' })
   })
@@ -246,12 +257,12 @@ describe('resolveRemoteSource for a project on a third-party git host', () => {
     expect(await resolve(dir, remote)).toMatchObject({ branch: 'main' })
   })
 
-  test('reports untracked files rather than treating them as uncommitted changes', async () => {
+  test('snapshots a pushed commit with untracked files, since the deploy must include them', async () => {
     const { createClone, remote } = await setup()
     const dir = await createClone('project', { 'index.html': 'v1' })
     await writeFiles(dir, { 'scratch.txt': 'notes' })
 
-    expect(await resolve(dir, remote)).toMatchObject({ branch: 'main', untracked: ['scratch.txt'] })
+    expect(await resolve(dir, remote)).toMatchObject({ kind: 'forge', branch: 'main', clean: false, untracked: 1 })
   })
 
   test("prefers the checked-out branch's upstream when several branches have the commit", async () => {
@@ -279,25 +290,6 @@ describe('resolveRemoteSource for a project on a third-party git host', () => {
   })
 
   test.each([
-    [
-      'uncommitted changes',
-      async (sandbox: GitSandbox) => {
-        const dir = await sandbox.createClone('project', { 'index.html': 'v1' })
-        await writeFiles(dir, { 'index.html': 'v2' })
-        return dir
-      },
-      /You have uncommitted changes\. .*commit them and push them to main or another branch/,
-    ],
-    [
-      'an unpushed commit',
-      async (sandbox: GitSandbox) => {
-        const dir = await sandbox.createClone('project', { 'index.html': 'v1' })
-        await writeFiles(dir, { 'index.html': 'v2' })
-        await git(dir, 'commit', '--quiet', '--all', '--message', 'Unpushed')
-        return dir
-      },
-      /isn't on .+ as of your last fetch\. Push it to main or another branch/,
-    ],
     [
       'outside a clone',
       async (sandbox: GitSandbox) => sandbox.createDir('project', { 'index.html': 'v1' }),
@@ -516,5 +508,294 @@ describe('clone', () => {
     expect(await listTree(remote, draft.sha)).toEqual(['index.html', 'new.html'])
     expect(await git(dir, 'rev-parse', 'HEAD')).toBe(head)
     expect(await git(dir, 'status', '--porcelain')).toBe(status)
+  })
+})
+
+describe('forge', () => {
+  const resolveForge = (dir: string, repoUrl: string, production = false) =>
+    resolveRemoteSource({
+      siteInfo: getSiteInfo({ provider: 'github', repo_url: repoUrl, repo_branch: 'main' }),
+      workingDir: dir,
+      production,
+    })
+
+  const listRefs = async (repo: string) => (await git(repo, 'for-each-ref', '--format=%(refname)')).split('\n').sort()
+
+  const hashFile = async (path: string) =>
+    createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex')
+
+  const snapshotClone = async (dir: string) => ({
+    head: await git(dir, 'rev-parse', 'HEAD'),
+    status: await git(dir, 'status', '--porcelain'),
+    index: await hashFile(join(dir, '.git', 'index')),
+    config: await hashFile(join(dir, '.git', 'config')),
+    refs: await git(dir, 'for-each-ref'),
+  })
+
+  test.each([
+    [
+      'uncommitted changes',
+      async (dir: string) => {
+        await writeFiles(dir, { 'index.html': 'v2' })
+      },
+      { clean: false, untracked: 0 },
+    ],
+    [
+      'an unpushed commit',
+      async (dir: string) => {
+        await writeFiles(dir, { 'index.html': 'v2' })
+        await git(dir, 'commit', '--quiet', '--all', '--message', 'Unpushed')
+      },
+      { clean: true, untracked: 0 },
+    ],
+    [
+      'an unpushed commit and untracked files',
+      async (dir: string) => {
+        await git(dir, 'commit', '--quiet', '--allow-empty', '--message', 'Unpushed')
+        await writeFiles(dir, { 'new.html': 'new' })
+      },
+      { clean: false, untracked: 1 },
+    ],
+  ])('pushes to the host for %s', async (_, change, state) => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'remote', 'add', 'upstream', remote)
+    await change(dir)
+
+    expect(await resolveForge(dir, remote)).toEqual({
+      kind: 'forge',
+      repoUrl: remote,
+      remoteName: 'origin',
+      head: await git(dir, 'rev-parse', 'HEAD'),
+      branch: 'main',
+      ...state,
+      prePushHook: false,
+    })
+  })
+
+  test("attributes a draft to the checked-out branch's upstream", async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'switch', '--quiet', '--create', 'feature')
+    await git(dir, 'push', '--quiet', '--set-upstream', 'origin', 'feature:someone/feature')
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    expect(await resolveForge(dir, remote)).toMatchObject({ kind: 'forge', branch: 'someone/feature' })
+  })
+
+  test.each([
+    ['a branch the host does not have', (dir: string) => git(dir, 'switch', '--quiet', '--create', 'feature')],
+    ['a detached HEAD', (dir: string) => git(dir, 'switch', '--quiet', '--detach')],
+  ])('attributes a draft from %s to the production branch', async (_, checkout) => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await checkout(dir)
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    expect(await resolveForge(dir, remote)).toMatchObject({ kind: 'forge', branch: 'main' })
+  })
+
+  test("pushes uncommitted changes on top of HEAD to a hidden draft ref, honoring the clone's ignore rules and leaving it untouched", async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1', 'old.html': 'old', '.gitignore': 'dist/\n' })
+    await git(dir, 'switch', '--quiet', '--create', 'feature')
+    await git(dir, 'push', '--quiet', '--set-upstream', 'origin', 'feature')
+    await writeFiles(dir, {
+      'index.html': 'v2',
+      'new.html': 'new',
+      'dist/app.js': 'built',
+      'secret.txt': 'local only',
+      '.git/info/exclude': 'secret.txt\n',
+    })
+    await rm(join(dir, 'old.html'))
+    const head = await git(dir, 'rev-parse', 'HEAD')
+    const before = await snapshotClone(dir)
+    const hostRefs = await listRefs(remote)
+
+    const commit = await prepare(await resolveForge(dir, remote), dir)
+
+    expect(commit).toMatchObject({
+      branch: 'feature',
+      pushedRef: expect.stringMatching(DRAFT_REF) as string,
+    })
+    expect(commit.diffSummary).toMatch(/3 files changed/)
+    expect(await git(remote, 'rev-parse', commit.pushedRef ?? '')).toBe(commit.sha)
+    expect(await git(remote, 'rev-parse', `${commit.sha}^`)).toBe(head)
+    expect(await listTree(remote, commit.sha)).toEqual(['.gitignore', 'index.html', 'new.html'])
+    expect(await git(remote, 'show', `${commit.sha}:index.html`)).toBe('v2')
+    expect(await listRefs(remote)).toEqual([...hostRefs, commit.pushedRef].sort())
+    expect(await snapshotClone(dir)).toEqual(before)
+    await expect(git(dir, 'cat-file', '-e', commit.sha)).rejects.toThrow()
+  })
+
+  test('pushes production snapshots to a hidden production ref, attributed to the production branch', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'switch', '--quiet', '--create', 'feature')
+    await writeFiles(dir, { 'index.html': 'v2' })
+    const main = await git(remote, 'rev-parse', 'refs/heads/main')
+
+    const commit = await prepare(await resolveForge(dir, remote, true), dir, { production: true })
+
+    expect(commit.branch).toBe('main')
+    expect(commit.pushedRef).toMatch(/^refs\/netlify\/production\/[0-9a-f]{16}$/)
+    expect(await git(remote, 'rev-parse', commit.pushedRef ?? '')).toBe(commit.sha)
+    expect(await git(remote, 'rev-parse', 'refs/heads/main')).toBe(main)
+  })
+
+  test("pushes only the hidden ref, even with the clone's push.followTags", async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'config', 'push.followTags', 'true')
+    await git(dir, 'commit', '--quiet', '--allow-empty', '--message', 'Release')
+    await git(dir, 'tag', '--annotate', 'v1.0.0', '--message', 'v1.0.0')
+
+    const commit = await prepare(await resolveForge(dir, remote), dir)
+
+    expect(await git(remote, 'for-each-ref', '--format=%(refname)', 'refs/netlify', 'refs/tags')).toBe(commit.pushedRef)
+  })
+
+  test('pushes an unpushed HEAD of a clean clone as is', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await writeFiles(dir, { 'index.html': 'v2' })
+    await git(dir, 'commit', '--quiet', '--all', '--message', 'Unpushed')
+    const head = await git(dir, 'rev-parse', 'HEAD')
+
+    const commit = await prepare(await resolveForge(dir, remote), dir)
+
+    expect(commit).toMatchObject({ sha: head, diffSummary: undefined })
+    expect(await git(remote, 'rev-parse', commit.pushedRef ?? '')).toBe(head)
+  })
+
+  test('accepts a push URL that is another form of the same repository', async () => {
+    const { createClone } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'remote', 'set-url', 'origin', 'https://forge.example/team/site.git')
+    await git(dir, 'config', 'remote.origin.pushurl', 'git@forge.example:team/site.git')
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    expect(await resolveForge(dir, 'https://forge.example/team/site')).toMatchObject({
+      kind: 'forge',
+      remoteName: 'origin',
+    })
+  })
+
+  test.each([
+    ['pushurl', (dir: string, elsewhere: string) => git(dir, 'config', 'remote.origin.pushurl', elsewhere)],
+    [
+      'pushInsteadOf',
+      async (dir: string, elsewhere: string) =>
+        git(dir, 'config', `url.${elsewhere}.pushInsteadOf`, await git(dir, 'remote', 'get-url', 'origin')),
+    ],
+  ])('never pushes through a remote whose %s points at another repository', async (_, redirect) => {
+    const { createClone, remote, root } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    const elsewhere = join(root, 'elsewhere.git')
+    await git(root, 'init', '--bare', '--quiet', elsewhere)
+    await redirect(dir, elsewhere)
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    await expect(resolveForge(dir, remote)).rejects.toThrow(
+      `Your "origin" remote pushes to ${elsewhere}, not ${remote}`,
+    )
+    expect(await git(elsewhere, 'for-each-ref')).toBe('')
+  })
+
+  test('pushes through another remote for the repository when origin pushes elsewhere', async () => {
+    const { createClone, remote, root } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'config', 'remote.origin.pushurl', join(root, 'elsewhere.git'))
+    await git(dir, 'remote', 'add', 'upstream', remote)
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    const source = await resolveForge(dir, remote)
+    const commit = await prepare(source, dir)
+
+    expect(source).toMatchObject({ remoteName: 'upstream' })
+    expect(await git(remote, 'rev-parse', commit.pushedRef ?? '')).toBe(commit.sha)
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    'keeps whatever a pre-push hook writes in the clone, whose refs point at it',
+    async () => {
+      const { createClone, createDir, remote } = await setup()
+      const dir = await createClone('project', { 'index.html': 'v1' })
+      const other = await createDir('other')
+      await git(other, 'clone', '--quiet', remote, '.')
+      await git(other, 'commit', '--quiet', '--allow-empty', '--message', 'Theirs')
+      await git(other, 'push', '--quiet')
+      await writeFiles(dir, {
+        'index.html': 'v2',
+        '.git/hooks/pre-push': '#!/bin/sh\ngit fetch --quiet origin main\n',
+      })
+      await chmod(join(dir, '.git', 'hooks', 'pre-push'), 0o755)
+
+      const source = await resolveForge(dir, remote)
+      await prepare(source, dir)
+
+      expect(source).toMatchObject({ prePushHook: true })
+      expect(await git(dir, 'rev-parse', 'origin/main')).toBe(await git(remote, 'rev-parse', 'main'))
+      await expect(git(dir, 'fsck', '--no-dangling')).resolves.toBe('')
+    },
+  )
+
+  test('reports a pre-push hook installed through core.hooksPath', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await git(dir, 'config', 'core.hooksPath', '.husky')
+    await writeFiles(dir, { '.husky/pre-push': 'npm test\n', 'index.html': 'v2' })
+
+    expect(await resolveForge(dir, remote)).toMatchObject({ prePushHook: true })
+  })
+
+  test.skipIf(process.platform === 'win32')('snapshots a clone whose path contains the path delimiter', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('client:demo', { 'index.html': 'v1' })
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    const commit = await prepare(await resolveForge(dir, remote), dir)
+
+    expect(await git(remote, 'show', `${commit.sha}:index.html`)).toBe('v2')
+  })
+
+  test('snapshots the whole clone from a subdirectory or a linked worktree', async () => {
+    const { createClone, remote, root } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1', 'site/page.html': 'v1' })
+    const worktree = join(root, 'worktree')
+    await git(dir, 'worktree', 'add', '--quiet', '-b', 'other', worktree)
+    await git(worktree, 'push', '--quiet', '--set-upstream', 'origin', 'other')
+    await writeFiles(worktree, { 'index.html': 'from the worktree', 'site/page.html': 'v2' })
+    const workingDir = join(worktree, 'site')
+
+    const commit = await prepare(await resolveForge(workingDir, remote), workingDir)
+
+    expect(commit.branch).toBe('other')
+    expect(await git(remote, 'show', `${commit.sha}:index.html`)).toBe('from the worktree')
+    expect(await git(remote, 'show', `${commit.sha}:site/page.html`)).toBe('v2')
+  })
+
+  test('falls back to the Netlify user as author when git has no identity', async () => {
+    const created = await setup()
+    const dir = await created.createClone('project', { 'index.html': 'v1' })
+    await removeGitIdentity(created)
+    await writeFiles(dir, { 'index.html': 'v2' })
+
+    const { sha } = await prepare(await resolveForge(dir, created.remote), dir)
+
+    expect(await git(created.remote, 'log', '-1', '--format=%an <%ae>', sha)).toBe('Netlify User <user@example.com>')
+  })
+
+  test.skipIf(process.platform === 'win32')('fails clearly when the push is rejected', async () => {
+    const { createClone, remote } = await setup()
+    const dir = await createClone('project', { 'index.html': 'v1' })
+    await writeFiles(dir, { 'index.html': 'v2', '.git/hooks/pre-push': '#!/bin/sh\necho "nope" >&2\nexit 1\n' })
+    await chmod(join(dir, '.git', 'hooks', 'pre-push'), 0o755)
+
+    await expect(prepare(await resolveForge(dir, remote), dir)).rejects.toThrow(
+      new RegExp(`Couldn't push to ${remote} through your "origin" remote\\..*nope`, 's'),
+    )
   })
 })

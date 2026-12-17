@@ -29,4 +29,5 @@ export type DeployOptionValues = BaseOptionValues & {
   timeout?: number
   trigger?: boolean
   uploadSourceZip: boolean
+  yes: boolean
 }
