@@ -13,7 +13,7 @@ import { getStoredAPIToken } from '../lib/secure-storage.js'
 import { startSpinner } from '../lib/spinner.js'
 
 import { getDrivingAgent } from './agent-detection.js'
-import getCLIPackageJson from './get-cli-package-json.js'
+import getCLIPackageJson, { getReportedName, isModularCLI } from './get-cli-package-json.js'
 import { reportError } from './telemetry/report-error.js'
 import type { TokenLocation } from './types.js'
 import type { CachedConfig } from '../lib/build.js'
@@ -50,10 +50,13 @@ export const padLeft = (str: string, count: number, filler = ' ') => str.padStar
 const platform = WSL ? 'wsl' : os.platform()
 const arch = os.arch() === 'ia32' ? 'x86' : os.arch()
 
-const { name, version: packageVersion } = await getCLIPackageJson()
+const cliPackageJSON = await getCLIPackageJson()
 
-export const version = packageVersion
-export const USER_AGENT = `${name}/${version} ${platform}-${arch} node-${process.version}`
+// We add a word to the user agent to tell the modular CLI apart.
+const userAgentSuffix = isModularCLI(cliPackageJSON) ? ' modular' : ''
+
+export const version = cliPackageJSON.version
+export const USER_AGENT = `${getReportedName(cliPackageJSON)}/${version} ${platform}-${arch} node-${process.version}${userAgentSuffix}`
 
 export const getRequestUserAgent = (env: NodeJS.ProcessEnv = process.env): string => {
   const agent = getDrivingAgent(env)
