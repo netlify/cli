@@ -30,7 +30,7 @@ export interface GitIdentity {
 }
 
 export class NonFastForwardError extends Error {
-  readonly name = 'NonFastForwardError'
+  override readonly name = 'NonFastForwardError'
 }
 
 // Never newly staged, even if the project's `.gitignore` misses them. Already-tracked files are still committed,
