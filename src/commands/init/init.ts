@@ -1,4 +1,3 @@
-import { OptionValues } from 'commander'
 import { confirm, select } from '@inquirer/prompts'
 import { isEmpty } from '../../utils/object-utilities.js'
 
@@ -8,6 +7,7 @@ import { ensureNetlifyIgnore } from '../../utils/gitignore.js'
 import { configureRepo } from '../../utils/init/config.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import { track } from '../../utils/telemetry/index.js'
+import type { InitOptionValues } from './option_values.js'
 import type BaseCommand from '../base-command.js'
 import { link } from '../link/link.js'
 import { sitesCreate } from '../sites/sites-create.js'
@@ -418,7 +418,7 @@ const setUpAgents = async (
 }
 
 export const init = async (
-  options: OptionValues,
+  options: InitOptionValues,
   command: BaseCommand,
   {
     customizeExitMessage,
@@ -477,7 +477,8 @@ export const init = async (
       command,
       error: repoData.error,
       state,
-      disableLinking: options.disableLinking,
+      // @ts-expect-error FIXME: `init` has no `--disable-linking` option
+      disableLinking: options.disableLinking ?? false, // eslint-disable-line @typescript-eslint/no-unsafe-assignment -- FIXME: see above
       customizeExitMessage,
     })
   }
@@ -494,7 +495,7 @@ export const init = async (
 
   persistState({ state, siteInfo })
 
-  await configureRepo({ command, siteId: siteInfo.id, repoData, manual: options.manual })
+  await configureRepo({ command, siteId: siteInfo.id, repoData, manual: options.manual ?? false })
   if (exitAfterConfiguringRepo) {
     const customErrorMessage = customizeExitMessage?.(LINKED_EXISTING_SITE_EXIT_CODE, '')
     if (customErrorMessage) {

@@ -1,4 +1,3 @@
-import type { OptionValues } from 'commander'
 import { input } from '@inquirer/prompts'
 
 import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
@@ -8,18 +7,9 @@ import { followAndReport } from './agents-logs.js'
 import { createRunsClient, isStopped } from './runs.js'
 import type { AgentRunnerSession } from './types.js'
 import { formatStatus, getAgentName, resolveAgentAlias, validateAgent, validatePrompt } from './utils.js'
+import type { AgentsFollowUpOptionValues } from './option_values.js'
 
-interface AgentFollowUpOptions extends OptionValues {
-  prompt?: string
-  agent?: string
-  model?: string
-  ask?: boolean
-  wait?: boolean
-  full?: boolean
-  json?: boolean
-}
-
-const readPrompt = async (promptArg: string | undefined, options: AgentFollowUpOptions): Promise<string> => {
+const readPrompt = async (promptArg: string | undefined, options: AgentsFollowUpOptionValues): Promise<string> => {
   const prompt = promptArg ?? options.prompt
   if (prompt) return prompt
   if (!isInteractive() || options.json) {
@@ -31,7 +21,7 @@ const readPrompt = async (promptArg: string | undefined, options: AgentFollowUpO
 export const agentsFollowUp = async (
   id: string,
   promptArg: string | undefined,
-  options: AgentFollowUpOptions,
+  options: AgentsFollowUpOptionValues,
   command: BaseCommand,
 ) => {
   await command.authenticate()

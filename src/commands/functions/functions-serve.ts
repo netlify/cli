@@ -1,7 +1,5 @@
 import { join } from 'path'
 
-import { OptionValues } from 'commander'
-
 import { parseAIGatewayContext, setupAIGateway } from '@netlify/ai/bootstrap'
 
 import { getBlobsContextWithEdgeAccess } from '../../lib/blobs/blobs.js'
@@ -17,12 +15,12 @@ import {
 } from '../../utils/dev.js'
 import { getFunctionsDir } from '../../utils/functions/index.js'
 import { getProxyUrl } from '../../utils/proxy.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
+import type { FunctionsServeOptionValues } from './option_values.js'
 
 const DEFAULT_PORT = 9999
 
-// FIXME(serhalp): Replace `OptionValues` with more specific type. This is full of implicit `any`s.
-export const functionsServe = async (options: OptionValues, command: BaseCommand) => {
+export const functionsServe = async (options: FunctionsServeOptionValues, command: BaseCommand) => {
   const { api, config, site, siteInfo, state } = command.netlify
 
   const functionsDir = getFunctionsDir({ options, config }, join('netlify', 'functions'))
@@ -83,7 +81,9 @@ export const functionsServe = async (options: OptionValues, command: BaseCommand
     capabilities,
     timeouts,
     generatedFunctions: [],
+    // @ts-expect-error FIXME: `functions:serve` has no `--geo` option, so this is always `undefined`
     geolocationMode: options.geo,
+    // @ts-expect-error FIXME: `functions:serve` has no `--country` option
     geoCountry: options.country,
     offline: options.offline,
     state,

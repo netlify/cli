@@ -1,10 +1,9 @@
-import type { OptionValues } from 'commander'
-
 import { chalk, log, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
+import type { TeamsListOptionValues } from './option_values.js'
 
-export const teamsList = async (options: OptionValues, command: BaseCommand) => {
-  await command.authenticate(options.auth as string)
+export const teamsList = async (options: TeamsListOptionValues, command: BaseCommand) => {
+  await command.authenticate(options.auth)
 
   const { accounts } = command.netlify
 
