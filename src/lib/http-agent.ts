@@ -104,7 +104,7 @@ class HttpsProxyAgentWithNoProxy extends HttpsProxyAgent<string> {
     }
   }
 
-  async connect(req: ClientRequest, opts: ConnectOptions): Promise<net.Socket> {
+  override async connect(req: ClientRequest, opts: ConnectOptions): Promise<net.Socket> {
     if (!shouldProxy(opts.host ?? 'localhost', opts.port, this.noProxy)) {
       return opts.secureEndpoint
         ? tls.connect({ ...opts, servername: opts.servername ?? (net.isIP(opts.host ?? '') ? undefined : opts.host) })
