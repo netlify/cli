@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../../../src/utils/telemetry/report-error.js', () => ({
   reportError: vi.fn().mockResolvedValue(undefined),
@@ -61,5 +61,20 @@ describe('apiCommand --data parsing', () => {
     const error = await captureError('{"other":"value"}')
     expect(error.message).toContain('--data')
     expect(error.message).toContain('site_id')
+  })
+})
+
+describe('apiCommand output', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test('prints a text response as it came, without JSON quoting', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    getSite.mockResolvedValue('body { color: red; }\n')
+
+    await runApi('{"site_id":"123456"}')
+
+    expect(write).toHaveBeenCalledWith('body { color: red; }\n')
   })
 })

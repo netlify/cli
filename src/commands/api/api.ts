@@ -40,6 +40,14 @@ const logAgentRunnerMethods = (operationIds: Set<string>) => {
   log(`Pass the request body as the ${chalk.cyanBright('body')} key of ${chalk.cyanBright('--data')}.`)
 }
 
+const logApiResponse = (apiResponse: unknown) => {
+  if (typeof apiResponse === 'string') {
+    process.stdout.write(apiResponse)
+    return
+  }
+  logJson(apiResponse)
+}
+
 export const apiCommand = async (apiMethodName: string, options: OptionValues, command: BaseCommand) => {
   const { api } = command.netlify
 
@@ -89,7 +97,7 @@ Note: key=value pairs are not accepted; use JSON syntax instead.`,
   }
   try {
     const apiResponse = await apiMethod.call(api, payload)
-    logJson(apiResponse)
+    logApiResponse(apiResponse)
   } catch (error_) {
     if (error_ instanceof Error && error_.message.includes('Missing required path variable')) {
       const apiMethods = methods as { operationId: string; parameters: { path?: Record<string, unknown> } }[]
