@@ -65,7 +65,7 @@ export interface PrepareOptions {
 
 /** A problem the user can fix, as opposed to an unexpected failure. */
 export class RemoteBuildError extends Error {
-  readonly name = 'RemoteBuildError'
+  override readonly name = 'RemoteBuildError'
 }
 
 // 2.13 added `git branch --format`; 2.31 added `GIT_CONFIG_COUNT`, which carries the Netlify Git credentials.

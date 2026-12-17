@@ -1,4 +1,4 @@
-import net from 'node:net'
+import type net from 'node:net'
 import http from 'node:http'
 import https from 'node:https'
 import tls from 'node:tls'

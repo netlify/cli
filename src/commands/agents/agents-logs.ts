@@ -1,17 +1,9 @@
-import type { OptionValues } from 'commander'
-
 import { log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
 import { exitCodeForSession, formatPendingInteraction, formatSessionOutcome, formatStep } from './output.js'
 import { createRunsClient, findPendingInteraction, isStopped, type RunsClient } from './runs.js'
 import type { AgentRunnerSession, AgentRunnerSessionStep } from './types.js'
-
-interface AgentLogsOptions extends OptionValues {
-  session?: string
-  follow?: boolean
-  full?: boolean
-  json?: boolean
-}
+import type { AgentsLogsOptionValues } from './option_values.js'
 
 const writeJsonLine = (value: unknown) => {
   process.stdout.write(`${JSON.stringify(value)}\n`)
@@ -75,7 +67,7 @@ export const followAndReport = async (
   return final
 }
 
-export const agentsLogs = async (id: string, options: AgentLogsOptions, command: BaseCommand) => {
+export const agentsLogs = async (id: string, options: AgentsLogsOptionValues, command: BaseCommand) => {
   await command.authenticate()
   const runs = createRunsClient(command.netlify)
 

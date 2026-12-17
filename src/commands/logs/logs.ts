@@ -57,12 +57,13 @@ const getProductionBranches = (siteInfo: SiteInfo): string[] => {
 
 const parseSources = (rawSources: string[]): Source[] => {
   const sources: Source[] = []
-  for (const s of rawSources) {
-    if (!VALID_SOURCES.includes(s as Source)) {
-      throw new Error(`Invalid --source value "${s}". Valid values are: ${VALID_SOURCES.join(', ')}`)
+  for (const rawSource of rawSources) {
+    const source = VALID_SOURCES.find((validSource) => validSource === rawSource)
+    if (!source) {
+      throw new Error(`Invalid --source value "${rawSource}". Valid values are: ${VALID_SOURCES.join(', ')}`)
     }
-    if (!sources.includes(s as Source)) {
-      sources.push(s as Source)
+    if (!sources.includes(source)) {
+      sources.push(source)
     }
   }
   return sources
@@ -474,6 +475,11 @@ export const runFollowMode = async ({
     printEntry(entry, levelsToPrint, json, assignColor(key))
   }
 
+  const onStreamError = (error: Error) => {
+    logError(error)
+    process.exitCode = 1
+  }
+
   if (sources.includes('deploy')) {
     const deployStreamId = deployTargeted ? deployId : await findCurrentBuildingDeploy(client, siteId)
     if (deployStreamId) {
@@ -503,7 +509,7 @@ export const runFollowMode = async ({
         if (functionNames.length === 0) {
           validateFunctionCount(selected.length)
         }
-        streamFunctions(selected, siteId, accessToken, onEntry, deployId)
+        streamFunctions(selected, siteId, accessToken, onEntry, deployId, onStreamError)
       } catch (error) {
         return logAndThrowError((error as Error).message)
       }
@@ -511,7 +517,7 @@ export const runFollowMode = async ({
   }
 
   if (sources.includes('edge-functions') && deployId) {
-    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry)
+    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry, onStreamError)
   }
 
   if (sources.includes('server')) {

@@ -1,7 +1,6 @@
 import process from 'process'
 
 import { parseAIGatewayContext, setupAIGateway } from '@netlify/ai/bootstrap'
-import type { OptionValues } from 'commander'
 
 import {
   BLOBS_CONTEXT_VARIABLE,
@@ -32,9 +31,10 @@ import { generateInspectSettings, startProxyServer } from '../../utils/proxy-ser
 import { runBuildTimeline } from '../../utils/run-build.js'
 import type { ServerSettings } from '../../utils/types.js'
 import type BaseCommand from '../base-command.js'
-import { type DevConfig } from '../dev/types.js'
+import type { DevConfig } from '../dev/types.js'
+import type { ServeOptionValues } from './option_values.js'
 
-export const serve = async (options: OptionValues, command: BaseCommand) => {
+export const serve = async (options: ServeOptionValues, command: BaseCommand) => {
   const { api, cachedConfig, config, frameworksAPIPaths, repositoryRoot, site, siteInfo, state } = command.netlify
   config.dev = config.dev != null ? { ...config.dev } : undefined
   config.build = { ...config.build }
@@ -115,11 +115,12 @@ export const serve = async (options: OptionValues, command: BaseCommand) => {
 
     cachedConfig.config = getConfigWithPlugins(cachedConfig.config, settings)
   } catch (error_) {
-    // @ts-expect-error TS(2571) FIXME: Object is of type 'unknown'.
+    // @ts-expect-error FIXME: assumes the caught value is an `Error`
     log(NETLIFYDEVERR, error_.message)
     return exit(1)
   }
 
+  // @ts-expect-error FIXME: `serve` has no `--live` option
   command.setAnalyticsPayload({ live: options.live })
 
   log(`${NETLIFYDEVLOG} Building project for production`)
@@ -188,6 +189,7 @@ export const serve = async (options: OptionValues, command: BaseCommand) => {
     return normalizedNewConfig
   }
 
+  // @ts-expect-error FIXME: `serve` has no `--edge-inspect` or `--edge-inspect-brk` options
   const inspectSettings = generateInspectSettings(options.edgeInspect, options.edgeInspectBrk)
   const url = await startProxyServer({
     blobsContext: runtimeBlobsContext,
