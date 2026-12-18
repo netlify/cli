@@ -369,6 +369,47 @@ describe('migration prompt interactive flow', () => {
       })
     },
   )
+
+  test('`logout` deletes a plaintext token from the config file', async () => {
+    await writeLegacyTokenToConfig(configDir, user.id, 'plain-tok')
+
+    await withMockApi(routes, async ({ apiUrl }) => {
+      const stdout = (await callCli(['logout'], {
+        env: isolatedEnv(apiUrl),
+        extendEnv: false,
+      })) as string
+
+      // Without a working keychain the CLI can't rule out an older keychain copy, so it warns instead of confirming
+      expect(stdout).toContain(
+        keychainReady
+          ? 'Deleted the saved auth token'
+          : "Deleted the plaintext auth token for user-id, but couldn't check your keychain",
+      )
+      const config = await readConfig(configDir)
+      expect(config.userId).toBeNull()
+      expect(config.users).toEqual({})
+    })
+  })
+
+  test.runIf(keychainReady)('`logout` deletes a token from the keychain', async () => {
+    accountsToCleanup.push(user.id)
+    await mkdir(configDir, { recursive: true })
+    const config: StoredConfig = {
+      telemetryDisabled: true,
+      cliId: 'test-cli-id',
+      userId: user.id,
+      users: { [user.id]: { id: user.id, auth: {} } },
+    }
+    await writeFile(path.join(configDir, 'config.json'), JSON.stringify(config))
+    await writeKeychainEntry(tmpHome, user.id, 'keychain-tok')
+
+    await withMockApi(routes, async ({ apiUrl }) => {
+      await callCli(['logout'], { env: isolatedEnv(apiUrl, { TESTING_PROMPTS: 'true' }), extendEnv: false })
+
+      expect(await readKeychainEntry(tmpHome, user.id)).toBeNull()
+      expect((await readConfig(configDir)).users).toEqual({})
+    })
+  })
 })
 
 test('integration tests never touch the real netlify config', async () => {
