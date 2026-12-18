@@ -1,10 +1,10 @@
 import { getStore, listStores } from '@netlify/blobs'
-import { confirm } from '@inquirer/prompts'
 import pMap from 'p-map'
 
 import type BaseCommand from '../../commands/base-command.js'
 import type { RunRecipeOptions } from '../../commands/recipes/recipes.js'
 import { logAndThrowError, log } from '../../utils/command-helpers.js'
+import { promptConfirm } from '../../utils/prompts/index.js'
 
 export const description = 'Migrate legacy Netlify Blobs stores'
 
@@ -44,9 +44,9 @@ export const run = async ({ args, command }: RunRecipeOptions & { command: BaseC
   const { stores } = await listStores(clientOptions)
 
   if (stores.includes(storeName)) {
-    const confirmExistingStore = await confirm({
+    const confirmExistingStore = await promptConfirm({
       message: `The store '${storeName}' already exists in the new format, which means it has already been migrated or it has been used with a newer version of the Netlify Blobs client. If you continue with the migration, any blobs from the legacy store will overwrite newer entries that have the same key. Do you want to proceed?`,
-      default: false,
+      initialValue: false,
     })
 
     if (!confirmExistingStore) {
@@ -54,9 +54,8 @@ export const run = async ({ args, command }: RunRecipeOptions & { command: BaseC
     }
   }
 
-  const confirmMigration = await confirm({
+  const confirmMigration = await promptConfirm({
     message: `You're about to migrate the store '${storeName}' with ${blobs.length} blobs. Do you want to proceed?`,
-    default: true,
   })
 
   if (!confirmMigration) {

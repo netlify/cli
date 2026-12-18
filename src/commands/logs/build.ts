@@ -1,7 +1,7 @@
 import type { NetlifyAPI } from '@netlify/api'
-import { select } from '@inquirer/prompts'
 
 import { log, chalk } from '../../utils/command-helpers.js'
+import { promptSelect } from '../../utils/prompts/index.js'
 import { getWebSocket } from '../../utils/websockets/index.js'
 import { SOCKETEER_URL } from '../../utils/socketeer.js'
 import type BaseCommand from '../base-command.js'
@@ -64,15 +64,13 @@ export const logsBuild = async (_options: BaseOptionValues, command: BaseCommand
 
   let [deploy] = deploys
   if (deploys.length > 1) {
-    const result = await select({
+    deploy = await promptSelect({
       message: `Select a deploy\n\n${chalk.yellow('*')} indicates a deploy created by you`,
-      choices: deploys.map((dep) => ({
-        name: getName({ deploy: dep, userId }),
-        value: dep.id,
+      options: deploys.map((dep) => ({
+        value: dep,
+        label: getName({ deploy: dep, userId }),
       })),
     })
-
-    deploy = deploys.find((dep) => dep.id === result) || deploy
   }
 
   const { id } = deploy

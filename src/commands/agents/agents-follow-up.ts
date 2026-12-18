@@ -1,6 +1,5 @@
-import { input } from '@inquirer/prompts'
-
 import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
+import { promptText } from '../../utils/prompts/index.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type BaseCommand from '../base-command.js'
 import { followAndReport } from './agents-logs.js'
@@ -15,7 +14,13 @@ const readPrompt = async (promptArg: string | undefined, options: AgentsFollowUp
   if (!isInteractive() || options.json) {
     return logAndThrowError('A prompt is required: pass it as an argument or with --prompt')
   }
-  return input({ message: 'What should the agent do next?', validate: validatePrompt })
+  return promptText({
+    message: 'What should the agent do next?',
+    validate: (value) => {
+      const result = validatePrompt(value ?? '')
+      return typeof result === 'string' ? result : undefined
+    },
+  })
 }
 
 export const agentsFollowUp = async (

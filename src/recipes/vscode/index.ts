@@ -2,7 +2,6 @@ import { join } from 'path'
 
 import { DenoBridge } from '@netlify/edge-bundler'
 import execa from 'execa'
-import { confirm } from '@inquirer/prompts'
 
 import type { RunRecipeOptions } from '../../commands/recipes/recipes.js'
 import {
@@ -13,6 +12,7 @@ import {
   log,
   type NormalizedCachedConfigConfig,
 } from '../../utils/command-helpers.js'
+import { promptConfirm } from '../../utils/prompts/index.js'
 
 import { applySettings, getSettings, writeSettings } from './settings.js'
 
@@ -24,10 +24,7 @@ const getPrompt = ({ fileExists, path }: { fileExists: boolean; path: string }) 
     ? `There is a VS Code settings file at ${formattedPath}. Can we update it?`
     : `A new VS Code settings file will be created at ${formattedPath}`
 
-  return confirm({
-    message,
-    default: true,
-  })
+  return promptConfirm({ message })
 }
 
 const getEdgeFunctionsPath = ({
@@ -52,10 +49,7 @@ const getDenoVSCodeExt = async (repositoryRoot: string) => {
 const getDenoExtPrompt = () => {
   const message = 'The Deno VS Code extension is recommended. Would you like to install it now?'
 
-  return confirm({
-    message,
-    default: true,
-  })
+  return promptConfirm({ message })
 }
 
 export const run = async ({ config, repositoryRoot }: RunRecipeOptions) => {
@@ -69,9 +63,9 @@ export const run = async ({ config, repositoryRoot }: RunRecipeOptions) => {
   const edgeFunctionsPath = getEdgeFunctionsPath({ config, repositoryRoot })
   const { fileExists, settings: existingSettings } = await getSettings(settingsPath)
   const settings = applySettings(existingSettings, { denoBinary, edgeFunctionsPath, repositoryRoot })
-  const confirmed = await getPrompt({ fileExists, path: settingsPath })
+  const confirm = await getPrompt({ fileExists, path: settingsPath })
 
-  if (!confirmed) {
+  if (!confirm) {
     return
   }
 
@@ -79,7 +73,7 @@ export const run = async ({ config, repositoryRoot }: RunRecipeOptions) => {
     if (!(await hasDenoVSCodeExt(repositoryRoot))) {
       const denoExtConfirm = await getDenoExtPrompt()
       if (denoExtConfirm) {
-        getDenoVSCodeExt(repositoryRoot)
+        await getDenoVSCodeExt(repositoryRoot)
       }
     }
   } catch {

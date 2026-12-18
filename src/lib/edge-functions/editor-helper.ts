@@ -1,13 +1,12 @@
 import { env, stdin, stdout } from 'process'
 
-import { confirm } from '@inquirer/prompts'
-
 import { runRecipe } from '../../commands/recipes/recipes.js'
 import type {
   NormalizedCachedConfigConfig,
   chalk as helpersChalk,
   log as helpersLog,
 } from '../../utils/command-helpers.js'
+import { promptConfirm } from '../../utils/prompts/index.js'
 import type { LocalState } from '../../utils/types.js'
 
 const STATE_PROMPT_PROPERTY = 'promptVSCodeSettings'
@@ -44,12 +43,9 @@ export const promptEditorHelper = async ({
   state.set(STATE_PROMPT_PROPERTY, true)
 
   const message = 'Would you like to configure VS Code to use Edge Functions?'
-  const confirmed = await confirm({
-    message,
-    default: true,
-  })
+  const confirm = await promptConfirm({ message })
 
-  if (!confirmed) {
+  if (!confirm) {
     log(
       `${NETLIFYDEVLOG} You can start this configuration manually by running ${chalk.magenta.bold(
         'netlify recipes vscode',

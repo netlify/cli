@@ -1,4 +1,3 @@
-import { confirm } from '@inquirer/prompts'
 import type { NetlifyAPI } from '@netlify/api'
 import { TimeoutError } from 'p-wait-for'
 import terminalLink from 'terminal-link'
@@ -21,6 +20,7 @@ import {
 import { followDeploy, listBuildsForCommit, waitForBuildForCommit, type Build } from './remote/follow.js'
 import { DeployStateError } from '../../utils/deploy/util.js'
 import { getNetlifyGitAuthEnv, linkNetlifyGit } from '../../utils/netlify-git.js'
+import { promptConfirm } from '../../utils/prompts/index.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type { SiteInfo } from '../../utils/types.js'
 import type { DeployOptionValues } from './option_values.js'
@@ -103,7 +103,7 @@ const confirmPushToPublicRepo = async (
   } else {
     warn(warning)
   }
-  if (!(await confirm({ message: `Push them to ${repoUrl}?`, default: false }))) {
+  if (!(await promptConfirm({ message: `Push them to ${repoUrl}?`, initialValue: false }))) {
     exit(0)
   }
   spinner?.start()

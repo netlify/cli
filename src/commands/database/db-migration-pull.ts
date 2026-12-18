@@ -1,10 +1,9 @@
 import { rm, mkdir, writeFile } from 'fs/promises'
 import { dirname, resolve, isAbsolute } from 'path'
 
-import { confirm } from '@inquirer/prompts'
-
 import { log, logJson } from '../../utils/command-helpers.js'
 import execa from '../../utils/execa.js'
+import { promptConfirm } from '../../utils/prompts/index.js'
 import type BaseCommand from '../base-command.js'
 import { readApiErrorMessage } from './util/api-errors.js'
 import { PRODUCTION_BRANCH } from './util/constants.js'
@@ -143,11 +142,11 @@ export const migrationPull = async (options: DbMigrationsPullOptionValues, comma
   })
 
   if (!force) {
-    const confirmed = await confirm({
+    const confirmed = await promptConfirm({
       message: `This will overwrite all local migrations in ${migrationsDirectory} with ${String(
         migrations.length,
       )} migration${migrations.length === 1 ? '' : 's'} from ${branch}. Continue?`,
-      default: false,
+      initialValue: false,
     })
 
     if (!confirmed) {
