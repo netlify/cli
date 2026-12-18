@@ -23,21 +23,23 @@ describe('getDeployUrls', () => {
     expect(serverLogsUrl).toBe('https://app.netlify.com/projects/test-site/server?panel=logs')
   })
 
-  test("links to the branch's server logs for a draft deploy", () => {
+  test("links to the deploy's server logs, on its branch, for a draft deploy", () => {
     const { serverLogsUrl } = getDeployUrls(
       { ...deploy, server: { region: 'iad', script_id: 'script' } },
       { deployToProduction: false },
     )
 
-    expect(serverLogsUrl).toBe('https://app.netlify.com/projects/test-site/server?panel=logs&branch=feature')
+    expect(serverLogsUrl).toBe(
+      'https://app.netlify.com/projects/test-site/server?panel=logs&branch=feature&deploy=deploy_id',
+    )
   })
 
-  test('links to the server logs for a draft deploy without a branch', () => {
+  test("links to the deploy's server logs for a draft deploy without a branch", () => {
     const { serverLogsUrl } = getDeployUrls(
       { id: 'deploy_id', admin_url: deploy.admin_url, server: { region: 'iad', script_id: 'script' } },
       { deployToProduction: false },
     )
 
-    expect(serverLogsUrl).toBe('https://app.netlify.com/projects/test-site/server?panel=logs')
+    expect(serverLogsUrl).toBe('https://app.netlify.com/projects/test-site/server?panel=logs&deploy=deploy_id')
   })
 })

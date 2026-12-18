@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { chmod, writeFile } from 'node:fs/promises'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 
@@ -170,19 +171,38 @@ const setUp = async (
 const setUpForgeProject = async (
   builder: SiteBuilder,
   options?: Parameters<typeof setUp>[2],
-  siteOverrides: Record<string, unknown> = {},
+  {
+    build_settings: buildSettings,
+    ...siteOverrides
+  }: { build_settings?: Record<string, unknown>; [key: string]: unknown } = {},
 ) => {
   const forge = join(builder.directory, '..', 'forge.git')
   await git(builder.directory, 'init', '--bare', '--quiet', forge)
   const site = {
     ...siteInfo,
-    build_settings: { provider: 'github', repo_url: forge, repo_branch: 'main' },
+    build_settings: { provider: 'github', repo_url: forge, repo_branch: 'main', ...buildSettings },
     ...siteOverrides,
   }
   const harness = await setUp(builder, site, options)
   await initPushedRepository(builder.directory, forge)
   return { harness, forge, head: await git(builder.directory, 'rev-parse', 'HEAD') }
 }
+
+const hashFile = async (path: string) =>
+  createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex')
+
+/** What a deploy must never change: the user's repository. */
+const snapshotClone = async (dir: string) => ({
+  head: await git(dir, 'rev-parse', 'HEAD'),
+  status: await git(dir, 'status', '--porcelain'),
+  index: await hashFile(join(dir, '.git', 'index')),
+  config: await hashFile(join(dir, '.git', 'config')),
+  refs: await git(dir, 'for-each-ref'),
+})
+
+const listNetlifyRefs = (repo: string) => git(repo, 'for-each-ref', '--format=%(objectname) %(refname)', 'refs/netlify')
 
 const deployRemote = async (builder: SiteBuilder, harness: Harness, args: string[] = []): Promise<string> =>
   (await callCli(['deploy', '--remote', ...args], getCLIOptions({ apiUrl: harness.mockApi.apiUrl, builder }))) as string
@@ -334,66 +354,121 @@ describe('deploy --remote', () => {
     })
   })
 
-  test('fails with guidance when the project has uncommitted changes', async (t) => {
+  test('deploys uncommitted changes on a third-party git host by pushing them to a hidden draft ref there', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
       await builder.build()
       const project = await setUpForgeProject(builder)
       harness = project.harness
-      await writeFile(join(builder.directory, 'index.html'), '<h1>Uncommitted</h1>')
+      await writeFiles(builder.directory, { 'index.html': '<h1>Uncommitted</h1>', 'new.html': 'new' })
+      const before = await snapshotClone(builder.directory)
 
-      await expect(deployRemoteJson(builder, harness)).rejects.toThrow(
-        /You have uncommitted changes\. .*commit them and push them/,
+      const output = await deployRemoteJson(builder, harness, ['--message', 'Trying a thing'])
+
+      expect(output).toMatchObject({ deploy_id: 'deploy_id', deploy_url: readyDeploy.deploy_ssl_url })
+      expect(harness.buildRequests).toEqual([
+        { commit_sha: output.commit_sha, branch: 'main', draft: true, title: 'Trying a thing', deploy_source: 'cli' },
+      ])
+      expect(await listNetlifyRefs(project.forge)).toMatch(
+        new RegExp(`^${output.commit_sha} refs/netlify/drafts/[0-9a-f]{16}$`),
       )
-      expect(harness.buildRequests).toEqual([])
+      expect(await git(project.forge, 'rev-parse', `${output.commit_sha}^`)).toBe(project.head)
+      expect(await git(project.forge, 'show', `${output.commit_sha}:index.html`)).toBe('<h1>Uncommitted</h1>')
+      expect(await git(project.forge, 'show', `${output.commit_sha}:new.html`)).toBe('new')
+      expect(await git(project.forge, 'rev-parse', 'refs/heads/main')).toBe(project.head)
+      expect(await snapshotClone(builder.directory)).toEqual(before)
     })
   })
 
-  test('checks the source, then the production lock, before starting a production build', async (t) => {
+  test('deploys an unpushed commit to production through a hidden production ref, including untracked files', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
+      await builder.build()
+      const project = await setUpForgeProject(builder)
+      harness = project.harness
+      await writeFile(join(builder.directory, 'index.html'), '<h1>Live</h1>')
+      await git(builder.directory, 'commit', '--quiet', '--all', '--message', 'Unpushed')
+      await writeFile(join(builder.directory, 'scratch.txt'), 'notes')
+      const head = await git(builder.directory, 'rev-parse', 'HEAD')
+
+      const output = await deployRemote(builder, harness, ['--prod'])
+
+      expect(output).toContain('1 untracked file')
+      expect(output).not.toContain("won't be in this deploy")
+      const [sha, ref] = (await listNetlifyRefs(project.forge)).split(' ')
+      expect(ref).toMatch(/^refs\/netlify\/production\/[0-9a-f]{16}$/)
+      expect(await git(project.forge, 'rev-parse', `${sha}^`)).toBe(head)
+      expect(await git(project.forge, 'show', `${sha}:scratch.txt`)).toBe('notes')
+      expect(harness.buildRequests).toEqual([{ commit_sha: sha, branch: 'main', draft: false, deploy_source: 'cli' }])
+      expect(await git(project.forge, 'rev-parse', 'refs/heads/main')).toBe(project.head)
+    })
+  })
+
+  test('checks the source, then the production lock, before pushing to a hidden production ref', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
       await builder.build()
       const project = await setUpForgeProject(builder, {}, { published_deploy: { id: 'published', locked: true } })
       harness = project.harness
       await writeFile(join(builder.directory, 'index.html'), '<h1>Uncommitted</h1>')
+      await git(builder.directory, 'remote', 'remove', 'origin')
 
-      await expect(deployRemoteJson(builder, harness, ['--prod'])).rejects.toThrow(/You have uncommitted changes/)
+      await expect(deployRemoteJson(builder, harness, ['--prod'])).rejects.toThrow(/has no remote for/)
 
-      await git(builder.directory, 'checkout', '--', 'index.html')
+      await git(builder.directory, 'remote', 'add', 'origin', project.forge)
 
       await expect(deployRemoteJson(builder, harness, ['--prod'])).rejects.toThrow(/Deployments are "locked"/)
+      expect(await listNetlifyRefs(project.forge)).toBe('')
       expect(harness.buildRequests).toEqual([])
     })
   })
 
-  test('warns about untracked files, which are not part of the deploy, and deploys anyway', async (t) => {
+  test('refuses to push to a public repository without confirmation', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
+      await builder.build()
+      const project = await setUpForgeProject(builder, {}, { build_settings: { public_repo: true } })
+      harness = project.harness
+      await writeFile(join(builder.directory, 'index.html'), '<h1>Uncommitted</h1>')
+
+      await expect(deployRemoteJson(builder, harness)).rejects.toThrow(
+        `Your repository ${project.forge} is public. Deploying your uncommitted changes or unpushed commits pushes them to it, where anyone can read them. Pass --yes or run this command in an interactive terminal to confirm`,
+      )
+      expect(await listNetlifyRefs(project.forge)).toBe('')
+      expect(harness.buildRequests).toEqual([])
+    })
+  })
+
+  test('pushes to a public repository without a prompt when passed --yes', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
+      await builder.build()
+      const project = await setUpForgeProject(builder, {}, { build_settings: { public_repo: true } })
+      harness = project.harness
+      await writeFile(join(builder.directory, 'index.html'), '<h1>Uncommitted</h1>')
+
+      const output = await deployRemoteJson(builder, harness, ['--yes'])
+
+      expect(await listNetlifyRefs(project.forge)).toMatch(new RegExp(`^${output.commit_sha} refs/netlify/drafts/`))
+      expect(harness.buildRequests).toHaveLength(1)
+    })
+  })
+
+  test('deploys untracked files next to a pushed commit, counting them in the change summary', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder.withContentFile({ path: 'index.html', content: '<h1>Hi</h1>' })
       await builder.build()
       const project = await setUpForgeProject(builder)
       harness = project.harness
-      await writeFile(join(builder.directory, 'scratch.txt'), 'notes')
+      await writeFiles(builder.directory, { 'scratch.txt': 'notes', 'notes.txt': 'more' })
 
       const output = await deployRemote(builder, harness)
 
-      expect(output).toContain(`1 untracked file won't be in this deploy`)
-      expect(output).toContain('scratch.txt')
-      expect(harness.buildRequests).toHaveLength(1)
-    })
-  })
-
-  test('fails with guidance when the checked-out commit is not pushed', async (t) => {
-    await withSiteBuilder(t, async (builder) => {
-      builder.withContentFile({ path: 'index.html', content: '<h1>Committed</h1>' })
-      await builder.build()
-      const project = await setUpForgeProject(builder)
-      harness = project.harness
-      await git(builder.directory, 'commit', '--quiet', '--allow-empty', '--message', 'Unpushed')
-
-      await expect(deployRemoteJson(builder, harness, ['--prod'])).rejects.toThrow(
-        /Your checked-out commit isn't on .+ as of your last fetch\. Push it to main/,
-      )
-      expect(harness.buildRequests).toEqual([])
+      expect(output).toMatch(/2 files changed, 2 insertions\(\+\), 2 untracked files/)
+      const [sha] = (await listNetlifyRefs(project.forge)).split(' ')
+      expect(await git(project.forge, 'rev-parse', `${sha}^`)).toBe(project.head)
+      expect(await git(project.forge, 'show', `${sha}:scratch.txt`)).toBe('notes')
+      expect(harness.buildRequests).toEqual([{ commit_sha: sha, branch: 'main', draft: true, deploy_source: 'cli' }])
     })
   })
 

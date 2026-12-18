@@ -89,9 +89,3 @@ export interface AgentRunnerSession {
     total_credits_cost?: number
   }
 }
-
-export interface APIError {
-  status: number
-  message: string
-  error?: string
-}

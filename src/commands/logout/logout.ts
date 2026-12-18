@@ -1,5 +1,3 @@
-import { OptionValues } from 'commander'
-
 import {
   describeSavedAccount,
   forgetStoredAccount,
@@ -8,7 +6,8 @@ import {
 } from '../../lib/secure-storage.js'
 import { chalk, exit, getToken, log, warn } from '../../utils/command-helpers.js'
 import { track } from '../../utils/telemetry/index.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
+import type { LogoutOptionValues } from './option_values.js'
 
 type GlobalConfig = BaseCommand['netlify']['globalConfig']
 
@@ -59,7 +58,7 @@ To delete ${isOne ? 'it' : 'them'}${asWell}, run ${chalk.cyanBright('netlify log
 }
 
 const handleStoredTokens = async (
-  options: OptionValues,
+  options: LogoutOptionValues,
   globalConfig: GlobalConfig,
   currentUserId: string | undefined,
 ): Promise<void> => {
@@ -96,7 +95,7 @@ const exitWithEnvTokenStillSet = (): never => {
   return exit()
 }
 
-export const logout = async (options: OptionValues, command: BaseCommand) => {
+export const logout = async (options: LogoutOptionValues, command: BaseCommand) => {
   const { globalConfig } = command.netlify
   const [accessToken, location] = await getToken()
   const currentUserId = (globalConfig.get('userId') as string | null | undefined) ?? undefined
