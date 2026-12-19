@@ -14,6 +14,13 @@ export const validateSiteName = (value: string): string => {
   return value
 }
 
+export const parseCommitRef = (value: string): string => {
+  if (!/^[\da-f]{40}$/i.test(value)) {
+    throw new InvalidArgumentError('--commit-ref must be a full 40-character commit SHA')
+  }
+  return value.toLowerCase()
+}
+
 export const getGeoCountryArgParser = (exampleCommand: string) => (arg: string) => {
   // Validate that the arg passed is two letters only for country
   // See https://en.wikipedia.org/wiki/List_of_ISO_3166_country_codes

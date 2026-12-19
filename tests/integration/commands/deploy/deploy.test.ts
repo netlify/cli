@@ -1609,7 +1609,7 @@ describe.concurrent('deploy command', () => {
     })
   })
 
-  test('should send the agent runner commit ref in the update deploy request', async (t) => {
+  test('should send --commit-ref as commit_ref in the create deploy request', async (t) => {
     await withMockDeploy(async (mockApi, deployState) => {
       await withSiteBuilder(t, async (builder) => {
         builder.withContentFile({
@@ -1620,21 +1620,25 @@ describe.concurrent('deploy command', () => {
         await builder.build()
 
         await callCli(
-          ['deploy', '--json', '--no-build', '--dir', 'public'],
-          getCLIOptions({
-            apiUrl: mockApi.apiUrl,
-            builder,
-            env: { NETLIFY_AGENT_RUNNER_COMMIT_REF: '0123456789abcdef0123456789abcdef01234567' },
-          }),
+          [
+            'deploy',
+            '--json',
+            '--no-build',
+            '--dir',
+            'public',
+            '--commit-ref',
+            '0123456789ABCDEF0123456789abcdef01234567',
+          ],
+          getCLIOptions({ apiUrl: mockApi.apiUrl, builder }),
         ).then(parseDeploy)
 
-        expect(deployState.getDeployBody()?.commit_ref).toBe('0123456789abcdef0123456789abcdef01234567')
-        expect(deployState.getCreateDeployBody()).not.toHaveProperty('commit_ref')
+        expect(deployState.getCreateDeployBody()?.commit_ref).toBe('0123456789abcdef0123456789abcdef01234567')
+        expect(deployState.getDeployBody()).not.toHaveProperty('commit_ref')
       })
     })
   })
 
-  test('should not send a commit ref in the update deploy request without the agent runner commit ref', async (t) => {
+  test('should not send a commit_ref in the create deploy request without --commit-ref', async (t) => {
     await withMockDeploy(async (mockApi, deployState) => {
       await withSiteBuilder(t, async (builder) => {
         builder.withContentFile({
@@ -1649,9 +1653,43 @@ describe.concurrent('deploy command', () => {
           getCLIOptions({ apiUrl: mockApi.apiUrl, builder }),
         ).then(parseDeploy)
 
-        const body = deployState.getDeployBody()
+        const body = deployState.getCreateDeployBody()
         expect(body).not.toBeNull()
         expect(body).not.toHaveProperty('commit_ref')
+      })
+    })
+  })
+
+  test('should reject a --commit-ref that is not a full commit SHA', async (t) => {
+    await withMockDeploy(async (mockApi, deployState) => {
+      await withSiteBuilder(t, async (builder) => {
+        await builder.build()
+
+        await expect(
+          callCli(['deploy', '--no-build', '--commit-ref', 'main'], getCLIOptions({ apiUrl: mockApi.apiUrl, builder })),
+        ).rejects.toHaveProperty(
+          'stderr',
+          expect.stringContaining('--commit-ref must be a full 40-character commit SHA'),
+        )
+
+        expect(deployState.getCreateDeployBody()).toBeNull()
+      })
+    })
+  })
+
+  test('should not accept --commit-ref with --remote', async (t) => {
+    await withMockDeploy(async (mockApi, deployState) => {
+      await withSiteBuilder(t, async (builder) => {
+        await builder.build()
+
+        await expect(
+          callCli(
+            ['deploy', '--remote', '--commit-ref', '0123456789abcdef0123456789abcdef01234567'],
+            getCLIOptions({ apiUrl: mockApi.apiUrl, builder }),
+          ),
+        ).rejects.toHaveProperty('stderr', expect.stringContaining(`cannot be used with option '--commit-ref <sha>'`))
+
+        expect(deployState.getCreateDeployBody()).toBeNull()
       })
     })
   })

@@ -8,6 +8,7 @@ export type DeployOptionValues = BaseOptionValues & {
   allowAnonymous: boolean
   build: boolean
   branch?: string
+  commitRef?: string
   context?: string
   createdVia?: string
   createSite?: string | true

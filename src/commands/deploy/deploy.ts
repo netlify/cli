@@ -436,6 +436,7 @@ const createDeploy = async ({
   const createDeployBody = {
     draft,
     branch: alias,
+    commit_ref: options.commitRef,
     include_upload_url: options.uploadSourceZip,
     ...getDeploySourceFields(),
   }

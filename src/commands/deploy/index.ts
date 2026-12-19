@@ -7,10 +7,12 @@ import { normalizeContext } from '../../utils/env/index.js'
 import { findDuplicateKey, mergeDeployEnvVars, parseDeployEnvVar } from '../../utils/env/deploy-env-vars.js'
 import type BaseCommand from '../base-command.js'
 import { chalk, logAndThrowError, warn } from '../../utils/command-helpers.js'
+import { parseCommitRef } from '../../utils/validation.js'
 import type { DeployOptionValues } from './option_values.js'
 
 const BUILD_RELATED_OPTIONS = [
   'build',
+  'commitRef',
   'context',
   'dir',
   'env',
@@ -115,6 +117,11 @@ For detailed configuration options, see the Netlify documentation.`,
       false,
     )
     .addOption(new Option('--upload-source-zip', 'Upload source code as a zip file').default(false).hideHelp(true))
+    .addOption(
+      new Option('--commit-ref <sha>', 'Full SHA of the commit this deploy was made from')
+        .argParser(parseCommitRef)
+        .hideHelp(true),
+    )
     .addOption(
       new Option(
         '--create-site [name]',

@@ -46,12 +46,12 @@ interface DeployBody {
   framework?: string
   framework_version?: string
   build_version?: string
-  commit_ref?: string
 }
 
 interface CreateDeployBody {
   draft?: boolean
   branch?: string
+  commit_ref?: string
   environment?: DeployEnvironmentVariable[]
   deploy_source?: string
   agent_runner_id?: string
