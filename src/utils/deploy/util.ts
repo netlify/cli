@@ -80,3 +80,10 @@ export const getUploadList = <T>(required: string[] | undefined, shaMap: Record<
   if (!required || !shaMap) return []
   return required.flatMap((sha) => shaMap[sha])
 }
+
+const SENSITIVE_KEYS = new Set(['authorization', 'cookie', 'set-cookie'])
+
+// Serializes a deploy error for display. Errors from `@netlify/api` can carry the
+// failed request (including its `Authorization` header), so credentials are redacted.
+export const stringifyDeployError = (error: unknown): string =>
+  JSON.stringify(error, (key, value: unknown) => (SENSITIVE_KEYS.has(key.toLowerCase()) ? '[REDACTED]' : value), '  ')
