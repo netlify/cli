@@ -54,6 +54,7 @@
   "dependencies": {
     "@fastify/static": "^10.0.0",
     "@inquirer/prompts": "^8.7.2",
+    "@mattbusel/throng-review": "git+https://github.com/Mattbusel/throng.git#fd6da3d9f99a845a6fd16a3b29255f2c13b6d314",
     "@netlify/ai": "^1.0.2",
     "@netlify/api": "^15.1.8",
     "@netlify/blobs": "^11.1.9",

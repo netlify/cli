@@ -33,4 +33,38 @@ describe('colorizeDiff', () => {
       ' <p>unchanged</p>',
     ])
   })
+
+  test('distinguishes header-like code from file headers across hunks', () => {
+    const diff = [
+      '--- a/index.js',
+      '+++ b/index.js',
+      '@@ -1,2 +1,2 @@',
+      ' keep',
+      '---counter',
+      '\\ No newline at end of file',
+      '+++counter',
+      'diff --git a/other.js b/other.js',
+      '--- a/other.js',
+      '+++ b/other.js',
+      '@@ -0,0 +1 @@',
+      '+++value',
+      '',
+    ].join('\n')
+
+    expect(colorizeDiff(diff).split('\n')).toEqual([
+      '<bold>--- a/index.js',
+      '<bold>+++ b/index.js',
+      '<cyan>@@ -1,2 +1,2 @@',
+      ' keep',
+      '<red>---counter',
+      '\\ No newline at end of file',
+      '<green>+++counter',
+      '<bold>diff --git a/other.js b/other.js',
+      '<bold>--- a/other.js',
+      '<bold>+++ b/other.js',
+      '<cyan>@@ -0,0 +1 @@',
+      '<green>+++value',
+      '',
+    ])
+  })
 })
