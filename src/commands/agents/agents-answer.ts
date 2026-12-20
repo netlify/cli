@@ -48,7 +48,7 @@ const askQuestion = async (question: AgentRunnerQuestion): Promise<Answer> => {
   return picked === OTHER_CHOICE ? input({ message: 'Your answer:' }) : picked
 }
 
-const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boolean) => {
+const reportUnanswered = (pending: PendingInteraction, runId: string, { json, project }: AgentsAnswerOptionValues) => {
   if (json) {
     logJson({
       run_id: runId,
@@ -58,7 +58,7 @@ const reportUnanswered = (pending: PendingInteraction, runId: string, json?: boo
       questions: pending.questions,
     })
   } else {
-    log(formatPendingInteraction(pending, runId))
+    log(formatPendingInteraction(pending, runId, project))
   }
   process.exitCode = EXIT_CODES.NON_INTERACTIVE_PROMPT
 }
@@ -90,7 +90,7 @@ export const agentsAnswer = async (
   if (options.skip) {
     body = { refId: pending.refId, skipped: true, instruction: options.instruction }
   } else if (pending.interaction.type !== 'question') {
-    const asked = authorizationAsked(pending.interaction)
+    const asked = authorizationAsked(pending.interaction, options.project)
     return logAndThrowError(
       asked
         ? `The agent is waiting for ${asked.service} to be connected. Connect it with ${asked.commands.join(' and ')}, or skip it with --skip`
@@ -112,7 +112,7 @@ export const agentsAnswer = async (
     }
     body = { refId: pending.refId, response }
   } else {
-    reportUnanswered(pending, id, options.json)
+    reportUnanswered(pending, id, options)
     return
   }
 
@@ -132,6 +132,7 @@ export const agentsAnswer = async (
       json: options.json,
       printed: pending.session.steps?.length ?? 0,
       answeredRefId: pending.refId,
+      project: options.project,
     })
   }
 

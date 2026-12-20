@@ -36,7 +36,8 @@ export const followAndReport = async (
     full,
     printed = 0,
     answeredRefId,
-  }: { json?: boolean; full?: boolean; printed?: number; answeredRefId?: string },
+    project,
+  }: { json?: boolean; full?: boolean; printed?: number; answeredRefId?: string; project?: string },
 ): Promise<AgentRunnerSession> => {
   const final = await runs.followSession(
     runId,
@@ -61,7 +62,7 @@ export const followAndReport = async (
     })
   } else {
     log('')
-    log(pending ? formatPendingInteraction(pending, runId) : formatSessionOutcome(final, runId))
+    log(pending ? formatPendingInteraction(pending, runId, project) : formatSessionOutcome(final, runId))
   }
   process.exitCode = exitCodeForSession(final)
   return final
@@ -89,14 +90,19 @@ export const agentsLogs = async (id: string, options: AgentsLogsOptionValues, co
     if (isStopped(session)) {
       const pending = findPendingInteraction(session)
       log('')
-      log(pending ? formatPendingInteraction(pending, id) : formatSessionOutcome(session, id))
+      log(pending ? formatPendingInteraction(pending, id, options.project) : formatSessionOutcome(session, id))
     }
     return session
   }
 
   printSteps(steps, session, { json: options.json, full: options.full })
   try {
-    return await followAndReport(runs, id, session, { json: options.json, full: options.full, printed: steps.length })
+    return await followAndReport(runs, id, session, {
+      json: options.json,
+      full: options.full,
+      printed: steps.length,
+      project: options.project,
+    })
   } catch (error) {
     return logAndThrowError(`Lost track of the agent run: ${(error as Error).message}`)
   }

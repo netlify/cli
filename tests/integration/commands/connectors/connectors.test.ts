@@ -337,6 +337,33 @@ describe('connectors outside a project', () => {
     )
   })
 
+  test('connectors:list --project names the project in the command it suggests', async (t) => {
+    await withCli(
+      t,
+      async (cli) => {
+        const output = (await cli(['connectors:list', '--project', 'site_id'])) as string
+
+        expect(output).toContain('No connectors are connected to site-name.')
+        expect(output).toContain('netlify connectors:connect <service> --project site_id')
+      },
+      { env: outsideProject, mockRoutes: [...baseRoutes, { path: CONNECTIONS_PATH, response: { connections: [] } }] },
+    )
+  })
+
+  test('connectors:connect --project keeps the project in the check command', async (t) => {
+    await withCli(
+      t,
+      async (cli) => {
+        const args = ['connectors:connect', 'resend', '--surface', 'runtime', '--project', 'site_id']
+        const checkCommand = 'netlify connectors:connect resend --surface runtime --check --project site_id'
+
+        expect(await cli(args)).toContain(`After connecting, run: ${checkCommand}`)
+        expect(await cli([...args, '--json'], true)).toMatchObject({ check_command: checkCommand })
+      },
+      { env: outsideProject },
+    )
+  })
+
   test('connectors:connect needs a project', async (t) => {
     await withCli(
       t,

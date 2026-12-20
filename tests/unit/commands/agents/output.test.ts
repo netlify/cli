@@ -138,6 +138,20 @@ describe('formatPendingInteraction', () => {
     )
   })
 
+  test('keeps the project the command was given in the connect commands', () => {
+    const output = plain(
+      formatPendingInteraction(
+        pending({ type: 'authorization', status: 'pending', payload: { service: 'mailchimp', surface: 'both' } }, []),
+        'run_1',
+        'my site',
+      ),
+    )
+
+    expect(output).toContain(
+      'netlify connectors:connect mailchimp --surface agent --project "my site" and netlify connectors:connect mailchimp --surface runtime --project "my site"',
+    )
+  })
+
   test('falls back to the skip hint for an authorization that names no service', () => {
     const output = plain(formatPendingInteraction(pending({ type: 'authorization', status: 'pending' }, []), 'run_1'))
 

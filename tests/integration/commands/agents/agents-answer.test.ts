@@ -213,6 +213,13 @@ describe('agents:answer command', () => {
           'Connect it with netlify connectors:connect mailchimp --surface runtime, or skip it with --skip',
         )
         expect(answerRequests(requests)).toHaveLength(0)
+
+        await expect(
+          callCli(
+            ['agents:answer', 'agent_runner_id', 'yes', '--project', 'site_id'],
+            getCLIOptions({ apiUrl, builder }),
+          ),
+        ).rejects.toThrow('netlify connectors:connect mailchimp --surface runtime --project site_id')
       })
     })
   })

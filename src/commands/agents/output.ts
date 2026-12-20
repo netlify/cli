@@ -38,22 +38,26 @@ export const shellQuote = (value: string) => {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
 
-export const authorizationAsked = ({ type, payload }: AgentRunnerInteraction) => {
+export const projectFlag = (project?: string) => (project ? ` --project ${shellQuote(project)}` : '')
+
+export const authorizationAsked = ({ type, payload }: AgentRunnerInteraction, project?: string) => {
   const { service, surface } = (payload ?? {}) as { service?: unknown; surface?: unknown }
   if (type !== 'authorization' || typeof service !== 'string' || service === '') return undefined
 
   const surfaces = surface === 'both' ? ['agent', 'runtime'] : [surface === 'runtime' ? 'runtime' : 'agent']
   return {
     service,
-    commands: surfaces.map((name) => `netlify connectors:connect ${shellQuote(service)} --surface ${name}`),
+    commands: surfaces.map(
+      (name) => `netlify connectors:connect ${shellQuote(service)} --surface ${name}${projectFlag(project)}`,
+    ),
   }
 }
 
-export const formatPendingInteraction = (pending: PendingInteraction, runId: string): string => {
+export const formatPendingInteraction = (pending: PendingInteraction, runId: string, project?: string): string => {
   const lines: string[] = []
   if (pending.interaction.type !== 'question') {
     const skip = chalk.cyan(`netlify agents:answer ${runId} --skip`)
-    const asked = authorizationAsked(pending.interaction)
+    const asked = authorizationAsked(pending.interaction, project)
     if (asked) {
       const commands = asked.commands.map((command) => chalk.cyan(command)).join(' and ')
       lines.push(chalk.magenta(`The agent is waiting for ${asked.service} to be connected.`))

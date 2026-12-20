@@ -4,6 +4,7 @@ import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
 import openBrowser from '../../utils/open-browser.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
+import { projectFlag } from '../agents/output.js'
 import type BaseCommand from '../base-command.js'
 import type { ConnectorsConnectOptionValues } from './option_values.js'
 import type { ProjectConnector, Surface, SurfaceConnection } from './types.js'
@@ -79,7 +80,7 @@ export const connectorsConnect = async (
   }
 
   const url = connectUrl(siteInfo.name, connector, surface)
-  const checkCommand = `netlify connectors:connect ${connector.service} --surface ${surface} --check`
+  const checkCommand = `netlify connectors:connect ${connector.service} --surface ${surface} --check${projectFlag(options.project)}`
 
   log(`Opening the Connectors page of ${siteInfo.name} to connect ${connector.name}:`)
   log(`> ${url}`)
