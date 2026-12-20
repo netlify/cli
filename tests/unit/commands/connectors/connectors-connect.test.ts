@@ -1,9 +1,13 @@
+import { Agent } from 'node:http'
+
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  fetch: vi.fn(),
   openBrowser: vi.fn(),
 }))
 
+vi.mock('node-fetch', () => ({ default: mocks.fetch }))
 vi.mock('../../../../src/utils/open-browser.js', () => ({ default: mocks.openBrowser }))
 vi.mock('../../../../src/lib/spinner.js', () => ({
   startSpinner: vi.fn(() => ({})),
@@ -13,11 +17,13 @@ vi.mock('../../../../src/lib/spinner.js', () => ({
 import type BaseCommand from '../../../../src/commands/base-command.js'
 import { connectorsConnect } from '../../../../src/commands/connectors/connectors-connect.js'
 
+const proxyAgent = new Agent()
+
 const command = {
   authenticate: vi.fn(),
   netlify: {
-    api: { accessToken: 'token', host: 'api.netlify.com' },
-    apiOpts: { userAgent: 'test-agent' },
+    api: { accessToken: 'token', basePath: 'https://api.example/api/v1' },
+    apiOpts: { userAgent: 'test-agent', agent: proxyAgent },
     site: { id: 'site_id' },
     siteInfo: { name: 'site-name' },
   },
@@ -47,6 +53,7 @@ describe('connectorsConnect', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    mocks.fetch.mockReset()
     vi.stubEnv('NETLIFY_WEB_UI', undefined)
     stdoutOutput = []
     process.stdout.write = vi.fn((chunk: string) => {
@@ -58,27 +65,41 @@ describe('connectorsConnect', () => {
   afterEach(() => {
     process.stdout.write = originalWrite
     vi.useRealTimers()
-    vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
 
   test('opens the Connectors page, then waits until the surface is connected', async () => {
     mocks.openBrowser.mockResolvedValue(true)
-    const fetchMock = vi
-      .fn()
+    mocks.fetch
       .mockResolvedValueOnce(connectionsResponse(false))
       .mockResolvedValueOnce(connectionsResponse(false))
       .mockImplementation(() => Promise.resolve(connectionsResponse(true)))
-    vi.stubGlobal('fetch', fetchMock)
 
     const connecting = connectorsConnect('resend', { surface: 'runtime' }, command)
     await vi.advanceTimersByTimeAsync(10_000)
     await connecting
 
     expect(mocks.openBrowser).toHaveBeenCalledWith(expect.objectContaining({ url }))
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(2)
+    expect(mocks.fetch.mock.calls.length).toBeGreaterThan(2)
     const output = stdoutOutput.join('')
     expect(output).toContain(`> ${url}`)
     expect(output).toContain('Resend to the live app of site-name')
+  })
+
+  test('sends its requests through the configured proxy', async () => {
+    mocks.fetch.mockResolvedValue(connectionsResponse(false))
+
+    await connectorsConnect('resend', { surface: 'runtime', check: true }, command)
+
+    expect(mocks.fetch.mock.calls).toEqual([
+      [
+        'https://api.example/api/v1/sites/site_id/connections',
+        {
+          agent: proxyAgent,
+          method: 'GET',
+          headers: { Authorization: 'Bearer token', 'User-Agent': 'test-agent' },
+        },
+      ],
+    ])
   })
 })

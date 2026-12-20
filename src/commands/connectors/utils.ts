@@ -1,4 +1,7 @@
+import type { Agent } from 'node:http'
+
 import { select } from '@inquirer/prompts'
+import fetch from 'node-fetch'
 
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type BaseCommand from '../base-command.js'
@@ -43,7 +46,10 @@ const request = async (
   messages: Partial<Record<number, string>> = {},
 ) => {
   const { api, apiOpts } = command.netlify
-  const response = await fetch(`${apiOpts.scheme ?? 'https'}://${apiOpts.host ?? api.host}/api/v1${path}`, {
+  // The proxy agent is set at runtime but missing from the options type.
+  const { agent } = apiOpts as { agent?: Agent }
+  const response = await fetch(`${api.basePath}${path}`, {
+    agent,
     method,
     headers: {
       Authorization: `Bearer ${api.accessToken ?? ''}`,
