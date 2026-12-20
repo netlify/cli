@@ -195,4 +195,25 @@ describe('agents:answer command', () => {
       })
     })
   })
+
+  test('points an authorization at the command that connects the service', async (t) => {
+    const session = {
+      ...mockSessionAwaitingInput,
+      interactions: {
+        ref_1: { type: 'authorization', status: 'pending', payload: { service: 'mailchimp', surface: 'runtime' } },
+      },
+    }
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routesFor(session), async ({ apiUrl, requests }) => {
+        await expect(
+          callCli(['agents:answer', 'agent_runner_id', 'yes'], getCLIOptions({ apiUrl, builder })),
+        ).rejects.toThrow(
+          'Connect it with netlify connectors:connect mailchimp --surface runtime, or skip it with --skip',
+        )
+        expect(answerRequests(requests)).toHaveLength(0)
+      })
+    })
+  })
 })

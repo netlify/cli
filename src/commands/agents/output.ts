@@ -1,7 +1,7 @@
 import { chalk } from '../../utils/command-helpers.js'
 import { EXIT_CODES } from '../../utils/exit-codes.js'
 import type { PendingInteraction } from './runs.js'
-import type { AgentRunnerSession, AgentRunnerSessionStep } from './types.js'
+import type { AgentRunnerInteraction, AgentRunnerSession, AgentRunnerSessionStep } from './types.js'
 import { formatStatus } from './utils.js'
 
 const DEFAULT_MAX_LINES = 8
@@ -38,11 +38,31 @@ export const shellQuote = (value: string) => {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
 
+export const authorizationAsked = ({ type, payload }: AgentRunnerInteraction) => {
+  const { service, surface } = (payload ?? {}) as { service?: unknown; surface?: unknown }
+  if (type !== 'authorization' || typeof service !== 'string' || service === '') return undefined
+
+  const surfaces = surface === 'both' ? ['agent', 'runtime'] : [surface === 'runtime' ? 'runtime' : 'agent']
+  return {
+    service,
+    commands: surfaces.map((name) => `netlify connectors:connect ${shellQuote(service)} --surface ${name}`),
+  }
+}
+
 export const formatPendingInteraction = (pending: PendingInteraction, runId: string): string => {
   const lines: string[] = []
   if (pending.interaction.type !== 'question') {
+    const skip = chalk.cyan(`netlify agents:answer ${runId} --skip`)
+    const asked = authorizationAsked(pending.interaction)
+    if (asked) {
+      const commands = asked.commands.map((command) => chalk.cyan(command)).join(' and ')
+      lines.push(chalk.magenta(`The agent is waiting for ${asked.service} to be connected.`))
+      lines.push(`Connect it with ${commands}, and the agent continues.`)
+      lines.push(`Or skip it with ${skip}.`)
+      return lines.join('\n')
+    }
     lines.push(chalk.magenta(`The agent is waiting on a ${pending.interaction.type.replace('_', ' ')}.`))
-    lines.push(`Skip it with ${chalk.cyan(`netlify agents:answer ${runId} --skip`)}, or handle it in the Netlify UI.`)
+    lines.push(`Skip it with ${skip}, or handle it in the Netlify UI.`)
     return lines.join('\n')
   }
   lines.push(chalk.magenta.bold('The agent has a question:'))

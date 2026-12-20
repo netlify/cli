@@ -109,6 +109,41 @@ describe('formatPendingInteraction', () => {
     expect(output).toContain('waiting on a setup request')
     expect(output).toContain('netlify agents:answer run_1 --skip')
   })
+
+  test('gives the command that connects the service an authorization waits for', () => {
+    const output = plain(
+      formatPendingInteraction(
+        pending({ type: 'authorization', status: 'pending', payload: { service: 'mailchimp' } }, []),
+        'run_1',
+      ),
+    )
+
+    expect(output).toContain('The agent is waiting for mailchimp to be connected.')
+    expect(output).toContain(
+      'Connect it with netlify connectors:connect mailchimp --surface agent, and the agent continues.',
+    )
+    expect(output).toContain('Or skip it with netlify agents:answer run_1 --skip.')
+  })
+
+  test('gives a command per surface when an authorization waits for both', () => {
+    const output = plain(
+      formatPendingInteraction(
+        pending({ type: 'authorization', status: 'pending', payload: { service: 'mailchimp', surface: 'both' } }, []),
+        'run_1',
+      ),
+    )
+
+    expect(output).toContain(
+      'netlify connectors:connect mailchimp --surface agent and netlify connectors:connect mailchimp --surface runtime',
+    )
+  })
+
+  test('falls back to the skip hint for an authorization that names no service', () => {
+    const output = plain(formatPendingInteraction(pending({ type: 'authorization', status: 'pending' }, []), 'run_1'))
+
+    expect(output).toContain('waiting on a authorization')
+    expect(output).toContain('handle it in the Netlify UI')
+  })
 })
 
 describe('shellQuote', () => {
