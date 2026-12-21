@@ -1,6 +1,7 @@
 import { sep } from 'node:path'
 
 import { describe, expect, it, beforeEach } from 'vitest'
+import type express from 'express'
 import js from 'dedent'
 import stripAnsi from 'strip-ansi'
 
@@ -16,11 +17,13 @@ describe.concurrent('clone command', () => {
 
   beforeEach(async () => {
     ;[execaMock] = await createMock(js`
-      module.exports = function execa(command, args) {
+      module.exports = function execa(command, args, options) {
         // Mock git clone command
-        if (command === 'git' && args[0] === 'clone') {
-          const targetDir = args[2]
+        const cloneIndex = args.indexOf('clone')
+        if (command === 'git' && cloneIndex !== -1) {
+          const targetDir = args[cloneIndex + 2]
           return require('fs/promises').mkdir(targetDir, { recursive: true })
+            .then(() => require('child_process').execFileSync('git', ['init', '--quiet', targetDir]))
             .then(() => {
               const stdout = 'Mocked git clone received: ' + command + ' ' + args.join(' ')
               console.log(stdout)
@@ -31,7 +34,7 @@ describe.concurrent('clone command', () => {
         // Normalize paths for Windows
         const realExeca = require('${require.resolve('execa').split(sep).join('/')}')
         // execa's APi is... really weird
-        const result = Promise.resolve(realExeca(command, args))
+        const result = Promise.resolve(realExeca(command, args, options))
         result.unref = () => {}
         return result
       }
@@ -125,6 +128,46 @@ describe.concurrent('clone command', () => {
 Admin url: https://app.netlify.com/projects/test-site
 
 To unlink this project, run: netlify unlink`)
+        },
+        true,
+      )
+    })
+  })
+
+  it('sets up Netlify Git for a project with no repository, then clones from it', async (t) => {
+    const site = { ...SITE_INFO_FIXTURE, build_settings: {} }
+    const linkRequests: unknown[] = []
+    const routes = [
+      { path: 'sites', response: [site] },
+      { path: 'sites/site_id', response: site },
+      {
+        path: 'sites/site_id',
+        method: 'PATCH' as const,
+        response: (req: express.Request, res: express.Response) => {
+          linkRequests.push(req.body)
+          res.json({ ...site, build_settings: { repo_url: 'https://git.netlify.com/test-account/test-site.git' } })
+        },
+      },
+      { path: 'accounts', response: [{ slug: site.account_slug }] },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(
+        routes,
+        async ({ apiUrl }) => {
+          const childProcess = execa(cliPath, ['clone', 'test-site'], {
+            cwd: builder.directory,
+            env: { NETLIFY_API_URL: apiUrl, NETLIFY_AUTH_TOKEN: 'fake-token', ...execaMock },
+          })
+
+          handleQuestions(childProcess, [{ question: 'Where should we clone the repository?', answer: CONFIRM }])
+          const { stdout, stderr } = await childProcess
+
+          expect(stripAnsi(stderr)).toContain('✔ Provisioned a Git repository on Netlify')
+          expect(linkRequests).toEqual([{ repo: { provider: 'netlify-git' } }])
+          expect(stdout).toContain('https://git.netlify.com/test-account/test-site.git')
         },
         true,
       )
