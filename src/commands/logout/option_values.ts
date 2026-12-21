@@ -2,4 +2,6 @@
 
 import type { BaseOptionValues } from '../base-command.js'
 
-export type LogoutOptionValues = BaseOptionValues
+export type LogoutOptionValues = BaseOptionValues & {
+  all?: boolean
+}

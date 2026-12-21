@@ -12,6 +12,7 @@ import {
   warn,
   type APIError,
 } from '../../utils/command-helpers.js'
+import { warnAboutPlaintextAccounts } from '../../lib/secure-storage.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type { TokenLocation } from '../../utils/types.js'
 import type BaseCommand from '../base-command.js'
@@ -114,6 +115,7 @@ export const status = async (options: StatusOptionValues, command: BaseCommand) 
   const cleanAccountData = (clean as unknown as typeof clean.default)(accountData)
 
   log(prettyjson.render({ ...cleanAccountData, 'Auth token storage': formatTokenStorage(tokenLocation) }))
+  warnAboutPlaintextAccounts(globalConfig, currentUserId)
 
   if (!siteId) {
     if (options.json) {
