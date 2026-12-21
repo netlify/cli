@@ -1,0 +1,137 @@
+---
+name: Modular Integration Tests
+
+# We run the integration tests against the modular CLI (`@netlify/cli-core` plus
+# the `@netlify/cli-<name>` package of every command) instead of `netlify-cli`. The suite is
+# slow, so we only run it for releases and for changes to the split itself.
+on:
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  setup:
+    name: Setup
+    runs-on: ubuntu-latest
+    outputs:
+      should-run: ${{ steps.decide.outputs.value }}
+      node-version: ${{ steps.node.outputs.version }}
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v6
+
+      - name: Detect changes to the split
+        uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            modular:
+              - 'modular/**'
+              - 'src/lib/modular/**'
+              - 'bin/**'
+              - '.github/workflows/modular-integration-tests.yml'
+
+      - name: Decide whether to run
+        id: decide
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGED: ${{ steps.filter.outputs.modular }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]] || [[ "$HEAD_REF" == release-please--* ]] || [[ "$CHANGED" == "true" ]]; then
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read primary Node version
+        id: node
+        run: |
+          primary=$(yq eval '.primary_node_version' .github/test-matrix.yml)
+          echo "version=$(yq eval ".node_install_overrides[\"$primary\"] // \"$primary\"" .github/test-matrix.yml)" >> "$GITHUB_OUTPUT"
+
+  integration:
+    name: Modular Integration
+    needs: setup
+    if: needs.setup.outputs.should-run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Use Node.js ${{ needs.setup.outputs.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ needs.setup.outputs.node-version }}
+          cache: npm
+          check-latest: false
+
+      - name: Install PNPM
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.14.2 --activate
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: 2.6.6
+
+      - name: Install pinned npm version
+        run: npm install -g npm@11.19.1
+
+      - name: Install core dependencies
+        run: npm ci --no-audit
+
+      - name: Build project
+        run: npm run build
+
+      - name: Build modular packages
+        run: npm run build:modular
+
+      # We install the packages into this checkout. That way we test the modular
+      # CLI with the dependencies from our lockfile, like we test the full CLI
+      # in the other jobs.
+      - name: Install the modular CLI with every command
+        run: |
+          npm install --no-save --no-audit --no-fund dist-modular/tarballs/*.tgz
+          echo "NETLIFY_CLI_TEST_BIN=$GITHUB_WORKSPACE/node_modules/@netlify/cli-core/bin/run.js" >> "$GITHUB_ENV"
+
+      - name: Prepare tests
+        run: npm run test:init
+
+      - name: Tests
+        run: npm run test:integration -- --shard=${{ matrix.shard }}
+        env:
+          NETLIFY_TEST_ACCOUNT_SLUG: 'netlify-integration-testing'
+          # PRs from forks can't read this secret, and some tests use it.
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || 'fake-token' }}
+          # We pass a token so that exec-fetcher.js stays under the GitHub API limits.
+          NETLIFY_TEST_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # We make the file watcher poll, and we make it poll often.
+          CHOKIDAR_INTERVAL: 20
+          CHOKIDAR_USEPOLLING: 1
+
+  status:
+    name: Modular Integration Tests Status
+    needs: [setup, integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify result
+        run: |
+          if [[ "${{ needs.setup.result }}" != "success" ]]; then
+            echo "Setup job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.integration.result }}" == "failure" || "${{ needs.integration.result }}" == "cancelled" ]]; then
+            echo "Modular integration tests failed"
+            exit 1
+          fi

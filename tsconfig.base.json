@@ -24,5 +24,5 @@
     "checkJs": false
     // `noUnusedLocals` and `noUnusedParameters` are intentionally left to `@typescript-eslint/no-unused-vars`
   },
-  "exclude": ["**/__fixtures__/**", "dist/", "functions-templates/", "site/"]
+  "exclude": ["**/__fixtures__/**", "dist/", "dist-modular/", "functions-templates/", "site/"]
 }

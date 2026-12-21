@@ -61,3 +61,40 @@ jobs:
 
       - name: Publish netlify package
         run: npm publish --provenance
+
+  # We publish `@netlify/cli-core` and one `@netlify/cli-<name>` package per command here,
+  # after `netlify-cli` is out. We can run this job again after a failure.
+  publish-modular:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    needs: [create-release, publish]
+    if: ${{ needs.create-release.outputs.release_created }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read primary Node version
+        id: node
+        run: echo "version=$(yq eval '.primary_node_version' .github/test-matrix.yml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install pinned npm version
+        run: npm install -g npm@11.19.1
+
+      - name: Install core dependencies
+        run: npm ci --no-audit
+
+      - name: Build project
+        run: npm run build
+
+      - name: Build modular packages
+        run: npm run build:modular
+
+      - name: Publish modular packages
+        run: node --import tsx modular/publish.ts --provenance
