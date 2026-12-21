@@ -13,6 +13,7 @@ import url from 'url'
 import util from 'util'
 import zlib from 'zlib'
 
+import { LocalSignIn } from '@netlify/access-dev'
 import { FileWatcher, fromWebResponse, mockLocation, renderFunctionErrorPage } from '@netlify/dev-utils'
 import { ImageHandler } from '@netlify/images'
 import { ServerHandler } from '@netlify/server-dev'
@@ -105,6 +106,7 @@ interface PassthroughProxyOptions extends BaseProxyOptions {
 type ProxyOptions = RoutingProxyOptions | PassthroughProxyOptions
 
 interface ProxyRequest extends Request {
+  originalURL?: string | undefined
   proxyOptions?: ProxyOptions
   alternativePaths?: string[]
   __expectHeader?: string | undefined
@@ -485,6 +487,7 @@ const initializeProxy = async function ({
   env,
   host,
   imageProxy,
+  localSignIn,
   port,
   projectDir,
   siteInfo,
@@ -495,6 +498,7 @@ const initializeProxy = async function ({
   env: EnvironmentVariables
   host?: string | undefined
   imageProxy: ImageProxy
+  localSignIn: LocalSignIn
   port?: number | undefined
   projectDir: string
   siteInfo: SiteInfo
@@ -616,6 +620,17 @@ const initializeProxy = async function ({
         detectFrameworkHost: false,
       })
       console.log(`${NETLIFYDEVLOG} Switched host to ${options.targetHostname}`)
+    }
+
+    const signIn = proxyRes.headers['x-nf-sign-in']
+
+    if (typeof signIn === 'string') {
+      proxyRes.resume()
+      serveSignInResponse(localSignIn, req, res, signIn).catch(() => {
+        res.destroy()
+      })
+
+      return
     }
 
     if (proxyRes.statusCode === 404 || proxyRes.statusCode === 403) {
@@ -792,6 +807,39 @@ const initializeProxy = async function ({
   return handlers
 }
 
+const getRawHeaders = (req: ProxyRequest) => {
+  const headers = new Headers()
+
+  for (let index = 0; index < req.rawHeaders.length; index += 2) {
+    headers.append(req.rawHeaders[index], req.rawHeaders[index + 1])
+  }
+
+  return headers
+}
+
+// We read the body from `originalBody`, because by now we've already consumed
+// the request stream.
+const getSignInRequest = (req: ProxyRequest) =>
+  new Request(reqToURL(req, req.originalURL ?? req.url), {
+    body: req.originalBody,
+    headers: getRawHeaders(req),
+    method: req.method,
+  })
+
+const serveSignInResponse = async (
+  localSignIn: LocalSignIn,
+  req: ProxyRequest,
+  res: ServerResponse,
+  signIn: string,
+) => {
+  const response = await localSignIn.handleResponse(
+    getSignInRequest(req),
+    new Response(null, { status: 401, headers: { 'x-nf-sign-in': signIn } }),
+  )
+
+  await fromWebResponse(response, res)
+}
+
 const rejectRequestBody = (req: Request, res: ServerResponse, error: unknown) => {
   if (!(error instanceof StreamBodyTooBigError || error instanceof StreamTimeoutError)) {
     res.destroy()
@@ -813,6 +861,7 @@ const onRequest = async (
     functionsRegistry,
     functionsServer,
     imageProxy,
+    localSignIn,
     proxy,
     rewriter,
     serverHandler,
@@ -825,6 +874,7 @@ const onRequest = async (
     functionsRegistry?: FunctionsRegistry | undefined
     functionsServer?: string | undefined
     imageProxy: ImageProxy
+    localSignIn: LocalSignIn
     proxy: ProxyHandlers
     rewriter: Rewriter
     serverHandler: ServerHandler
@@ -842,6 +892,29 @@ const onRequest = async (
   } catch (error) {
     rejectRequestBody(req, res, error)
     return
+  }
+
+  req.originalURL = req.url
+
+  const signInRequest = getSignInRequest(req)
+
+  if (localSignIn.isRoute(signInRequest)) {
+    const response = await localSignIn.handleRoute(signInRequest)
+
+    if (response) {
+      await fromWebResponse(response, res)
+
+      return
+    }
+  }
+
+  // We set the signed-in user from the local sign-in cookie, so a client can't
+  // send its own.
+  const accessInfo = localSignIn.getAccessInfo(req.headers.cookie)
+  delete req.headers['x-nf-access-info']
+
+  if (accessInfo) {
+    req.headers['x-nf-access-info'] = accessInfo
   }
 
   if (isImageRequest(req)) {
@@ -884,23 +957,19 @@ const onRequest = async (
       const staticFile = await getStatic(decodeURIComponent(requestURL.pathname), settings.dist ?? '')
 
       if (!staticFile) {
-        const headers = new Headers()
-
-        for (let index = 0; index < req.rawHeaders.length; index += 2) {
-          headers.append(req.rawHeaders[index], req.rawHeaders[index + 1])
-        }
+        const headers = getRawHeaders(req)
 
         // The server handler gets a `Request` with no socket, so it reads the
         // client's address from this header to set `context.ip`.
         headers.set('x-forwarded-for', req.socket.remoteAddress ?? '')
+        localSignIn.setAccessInfo(headers)
 
-        const response = await serverMatch.handle(
-          new Request(requestURL, {
-            body: req.originalBody,
-            headers,
-            method: req.method,
-          }),
-        )
+        const serverRequest = new Request(requestURL, {
+          body: req.originalBody,
+          headers,
+          method: req.method,
+        })
+        const response = await localSignIn.handleResponse(serverRequest, await serverMatch.handle(serverRequest))
 
         await fromWebResponse(response, res)
 
@@ -1098,6 +1167,18 @@ export const startProxy = async function ({
     imageHandler,
   })
 
+  const localSignIn = new LocalSignIn({
+    getDefaultUser: async () => {
+      if (!api?.accessToken) {
+        return undefined
+      }
+
+      const user = await api.getCurrentUser()
+
+      return user.id && user.email ? { id: user.id, email: user.email } : undefined
+    },
+  })
+
   const proxy = await initializeProxy({
     env,
     host: settings.frameworkHost,
@@ -1107,6 +1188,7 @@ export const startProxy = async function ({
     configPath,
     siteInfo,
     imageProxy,
+    localSignIn,
     config,
   })
 
@@ -1129,6 +1211,7 @@ export const startProxy = async function ({
     functionsServer,
     edgeFunctionsProxy,
     imageProxy,
+    localSignIn,
     siteInfo,
     env,
     api,
