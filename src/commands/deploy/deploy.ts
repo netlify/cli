@@ -63,7 +63,7 @@ import {
   waitForDropDeploy,
 } from '../../utils/deploy/drop-api.js'
 import type { DeployConfig } from '../../utils/deploy/types.js'
-import { getUploadList } from '../../utils/deploy/util.js'
+import { getUploadList, stringifyDeployError } from '../../utils/deploy/util.js'
 import hashFiles from '../../utils/deploy/hash-files.js'
 import { deployFileNormalizer, getEdgeFunctionsDistPathIfExists } from '../../utils/deploy/process-files.js'
 import type BaseCommand from '../base-command.js'
@@ -468,7 +468,7 @@ const reportDeployError = ({
         return failAndExit(`\n${BACKGROUND_FUNCTIONS_WARNING}`)
       }
       warn(`JSONHTTPError: ${message} ${error.status}`)
-      warn(`\n${JSON.stringify(error, null, '  ')}\n`)
+      warn(`\n${stringifyDeployError(error)}\n`)
       return failAndExit(error)
     }
     case error.name === 'TextHTTPError': {
@@ -481,7 +481,7 @@ const reportDeployError = ({
       return failAndExit(error)
     }
     default: {
-      warn(`\n${JSON.stringify(error, null, '  ')}\n`)
+      warn(`\n${stringifyDeployError(error)}\n`)
       return failAndExit(error)
     }
   }
