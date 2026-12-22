@@ -1,6 +1,9 @@
-import { sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { join, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, type TestContext } from 'vitest'
 import js from 'dedent'
 import stripAnsi from 'strip-ansi'
 
@@ -526,6 +529,129 @@ Run git remote -v to see a list of your git remotes.`)
         },
         true,
       )
+    })
+  })
+
+  describe('--ref', () => {
+    interface CloneResult {
+      exitCode: number
+      stdout: string
+      stderr: string
+      branch: string
+      isLinked: boolean
+    }
+
+    const git = (cwd: string, ...args: string[]) =>
+      execa('git', args, {
+        cwd,
+        env: {
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_AUTHOR_NAME: 'Test',
+          GIT_AUTHOR_EMAIL: 'test@example.com',
+          GIT_COMMITTER_NAME: 'Test',
+          GIT_COMMITTER_EMAIL: 'test@example.com',
+        },
+      })
+
+    const runClone = async (t: TestContext, repo: string, extraArgs: string[]): Promise<CloneResult> => {
+      let cloneResult: CloneResult | undefined
+
+      await withSiteBuilder(t, async (builder) => {
+        await builder.build()
+
+        const remoteDir = join(builder.directory, 'remote')
+        const workDir = join(builder.directory, 'work')
+        await mkdir(remoteDir)
+        await mkdir(workDir)
+        await git(remoteDir, 'init', '-b', 'main')
+        await git(remoteDir, 'commit', '--allow-empty', '-m', 'first')
+        await git(remoteDir, 'branch', 'my-branch')
+
+        const [loggingExecaMock, cleanup] = await createMock(js`
+          const realExeca = require('${require.resolve('execa').split(sep).join('/')}')
+          module.exports = function execa(command, args, options) {
+            if (command === 'git') console.log('[git] ' + args.join(' '))
+            return realExeca(command, args, options)
+          }
+        `)
+
+        await withMockApi(
+          API_ROUTES_FIXTURE,
+          async ({ apiUrl }) => {
+            const result = await execa(cliPath, ['clone', repo, './cloned', ...extraArgs], {
+              cwd: workDir,
+              env: {
+                NETLIFY_API_URL: apiUrl,
+                NETLIFY_AUTH_TOKEN: 'fake-token',
+                GIT_CONFIG_GLOBAL: '/dev/null',
+                GIT_CONFIG_NOSYSTEM: '1',
+                GIT_CONFIG_COUNT: '1',
+                GIT_CONFIG_KEY_0: `url.${pathToFileURL(remoteDir).href}.insteadOf`,
+                GIT_CONFIG_VALUE_0: SITE_INFO_FIXTURE.build_settings.repo_url,
+                ...loggingExecaMock,
+              },
+              reject: false,
+            })
+            await cleanup()
+
+            const clonedDir = join(workDir, 'cloned')
+            const { stdout: branch } = await git(clonedDir, 'rev-parse', '--abbrev-ref', 'HEAD')
+            cloneResult = {
+              exitCode: result.exitCode,
+              stdout: stripAnsi(result.stdout),
+              stderr: stripAnsi(result.stderr),
+              branch,
+              isLinked: existsSync(join(clonedDir, '.netlify', 'state.json')),
+            }
+          },
+          true,
+        )
+      })
+
+      if (!cloneResult) throw new Error('The clone command did not run')
+      return cloneResult
+    }
+
+    it.for([
+      ['a project name', 'test-site'],
+      ['a repository URL', SITE_INFO_FIXTURE.build_settings.repo_url],
+    ])('checks out the given ref after cloning and before linking, given %s', async ([, repo], t) => {
+      const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, repo, ['--ref', 'my-branch'])
+
+      expect(exitCode).toBe(0)
+      expect(branch).toBe('my-branch')
+      expect(isLinked).toBe(true)
+      expect(stderr).toContain('Checked out branch my-branch')
+
+      const cloneIndex = stdout.indexOf('[git] clone ')
+      const checkoutIndex = stdout.search(/\[git\] .*checkout /)
+      const linkIndex = stdout.indexOf('Linked to test-site')
+      expect(cloneIndex).toBeGreaterThan(-1)
+      expect(checkoutIndex).toBeGreaterThan(cloneIndex)
+      expect(linkIndex).toBeGreaterThan(checkoutIndex)
+    })
+
+    it('runs no checkout when `--ref` is not given', async (t) => {
+      const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, 'test-site', [])
+
+      expect(exitCode).toBe(0)
+      expect(branch).toBe('main')
+      expect(isLinked).toBe(true)
+      expect(stdout).toContain('[git] clone ')
+      expect(stdout).not.toMatch(/\[git\] .*(checkout|show-ref|fetch)/)
+      expect(stderr).not.toMatch(/check(ed|ing) out/i)
+    })
+
+    it('fails without linking, and keeps the clone, when the ref does not exist', async (t) => {
+      const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, 'test-site', ['--ref', 'nope'])
+
+      expect(exitCode).toBe(1)
+      expect(stderr).toContain('Could not find a branch, tag or commit named "nope"')
+      expect(stderr).toContain('The repository was cloned to ./cloned on its default branch.')
+      expect(stdout).not.toContain('Your project is ready to go!')
+      expect(branch).toBe('main')
+      expect(isLinked).toBe(false)
     })
   })
 })

@@ -69,6 +69,91 @@ const cloneFromNetlifyGit = async (repoUrl: string, targetDir: string, debug: bo
   }
 }
 
+const refExists = async (repoDir: string, fullRef: string): Promise<boolean> => {
+  try {
+    await execa('git', ['show-ref', '--verify', '--quiet', fullRef], { cwd: repoDir })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const resolveCommit = async (repoDir: string, sha: string): Promise<string | null> => {
+  try {
+    const { stdout } = await execa('git', ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], { cwd: repoDir })
+    return stdout.trim()
+  } catch {
+    return null
+  }
+}
+
+const findCommit = async (repoDir: string, ref: string, debug: boolean): Promise<string | null> => {
+  // Anything else would let `rev-parse` accept expressions such as `HEAD` or `@{-1}`.
+  if (!/^[\da-f]{4,64}$/i.test(ref)) return null
+
+  const localCommit = await resolveCommit(repoDir, ref)
+  if (localCommit || ref.length !== 40) return localCommit
+
+  try {
+    await execa('git', ['fetch', 'origin', ref], { cwd: repoDir, ...(debug ? { stdio: 'inherit' } : {}) })
+  } catch {
+    // Servers may refuse to serve a commit by SHA, which is no different from not having it.
+    return null
+  }
+  return await resolveCommit(repoDir, ref)
+}
+
+export const checkOutRef = async (
+  repoDir: string,
+  ref: string,
+  { debug = false }: { debug?: boolean } = {},
+): Promise<string> => {
+  const runCheckout = async (args: string[]): Promise<void> => {
+    try {
+      await execa('git', [...(debug ? [] : ['-c', 'advice.detachedHead=false']), 'checkout', ...args, '--'], {
+        cwd: repoDir,
+        ...(debug ? { stdio: 'inherit' } : {}),
+      })
+    } catch (error) {
+      throw new Error(`Failed to check out "${ref}": ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  // `origin/HEAD` is an alias for the default branch, not a branch named `HEAD`.
+  if (ref !== 'HEAD' && (await refExists(repoDir, `refs/remotes/origin/${ref}`))) {
+    // A plain `git checkout <ref>` would prefer a tag of the same name.
+    await runCheckout(['-B', ref, '--track', `refs/remotes/origin/${ref}`])
+    return `branch ${chalk.cyan(ref)}`
+  }
+
+  if (await refExists(repoDir, `refs/tags/${ref}`)) {
+    await runCheckout(['--detach', `refs/tags/${ref}`])
+    return `tag ${chalk.cyan(ref)}`
+  }
+
+  const commit = await findCommit(repoDir, ref, debug)
+  if (commit) {
+    await runCheckout(['--detach', commit])
+    return `commit ${chalk.cyan(ref)}`
+  }
+
+  throw new Error(`Could not find a branch, tag or commit named "${ref}"`)
+}
+
+const checkOutRequestedRef = async ({ ref, debug }: CloneOptionValues, targetDir: string): Promise<void> => {
+  if (ref === undefined) return
+
+  const spinner = startSpinner({ text: `Checking out ${chalk.cyan(ref)}` })
+  try {
+    const description = await checkOutRef(targetDir, ref, { debug })
+    spinner.success(`Checked out ${description}`)
+  } catch (error) {
+    spinner.error()
+    const message = error instanceof Error ? error.message : String(error)
+    return logAndThrowError(`${message}\nThe repository was cloned to ${targetDir} on its default branch.`)
+  }
+}
+
 const parseNetlifySiteInput = (input: string): { isNetlifySite: true; siteName: string } | { isNetlifySite: false } => {
   const netlifyAppUrlRegex = /^https?:\/\/([^.]+)\.netlify\.app\/?$/
   const netlifyAppUrlMatch = netlifyAppUrlRegex.exec(input)
@@ -125,7 +210,7 @@ export const finalizeClone = async (
   command.netlify.repositoryRoot = absoluteWorkingDir
   command.netlify.state = new LocalState(absoluteWorkingDir)
 
-  const { id, name, ...globalOptions } = options
+  const { id, name, ref, ...globalOptions } = options
   await link({ ...globalOptions, ...linkOverrides }, command)
 }
 
@@ -196,6 +281,8 @@ const cloneFromNetlifyGitService = async (
   }
 
   configSpinner.success('Configured git credentials')
+
+  await checkOutRequestedRef(options, targetDir)
 
   await finalizeClone(options, command, resolvedTargetDir, { id: siteInfo.id })
   logCloneSuccess(targetDir, { credentialsConfigured: true })
@@ -272,6 +359,8 @@ export const clone = async (
       }
       cloneSpinner.success(`Cloned repository to ${chalk.cyan(targetDir)}`)
 
+      await checkOutRequestedRef(options, targetDir)
+
       await finalizeClone(options, command, targetDir, { id: siteInfo.id, gitRemoteUrl: connectedRepoUrl })
       logCloneSuccess(targetDir)
     } else {
@@ -294,6 +383,8 @@ export const clone = async (
       return logAndThrowError(error)
     }
     cloneSpinner.success(`Cloned repository to ${chalk.cyan(targetDir)}`)
+
+    await checkOutRequestedRef(options, targetDir)
 
     // Use the normalized HTTPS URL as the canonical git URL for linking to ensure
     // we have a consistent URL format for looking up projects.

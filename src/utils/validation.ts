@@ -14,6 +14,19 @@ export const validateSiteName = (value: string): string => {
   return value
 }
 
+export const validateGitRef = (value: string): string => {
+  if (value === '') {
+    throw new InvalidArgumentError('A git ref cannot be empty.')
+  }
+  if (value.startsWith('-')) {
+    throw new InvalidArgumentError('A git ref cannot start with a hyphen.')
+  }
+  if (/[\s\p{Cc}]/u.test(value)) {
+    throw new InvalidArgumentError('A git ref cannot contain whitespace or control characters.')
+  }
+  return value
+}
+
 export const getGeoCountryArgParser = (exampleCommand: string) => (arg: string) => {
   // Validate that the arg passed is two letters only for country
   // See https://en.wikipedia.org/wiki/List_of_ISO_3166_country_codes

@@ -8,4 +8,5 @@ export type CloneOptionValues = BaseOptionValues & {
   // an option `--site-id`. Good luck, friend.
   id?: string | undefined
   name?: string | undefined
+  ref?: string | undefined
 }
