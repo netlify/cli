@@ -516,6 +516,47 @@ describe.concurrent('command/dev', () => {
     })
   })
 
+  test('should end the response when the framework server closes the connection mid-response', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      const targetPort = await getPort()
+      const frameworkServer = net.createServer((socket) => {
+        socket.once('data', (data) => {
+          const headerAndBody = data.toString().startsWith('GET /buffered ')
+            ? 'Content-Length: 100\r\n\r\nhello'
+            : 'Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n'
+          socket.write(`HTTP/1.1 200 OK\r\n${headerAndBody}`)
+          setTimeout(() => socket.end(), 100)
+        })
+      })
+      frameworkServer.listen(targetPort, '127.0.0.1')
+      await events.once(frameworkServer, 'listening')
+      await builder.build()
+
+      try {
+        await withDevServer(
+          { cwd: builder.directory, command: 'node', framework: '#custom', targetPort, skipWaitPort: true },
+          async (server) => {
+            const [streamed, buffered] = await Promise.allSettled(
+              ['/streamed', '/buffered'].map(async (pathname) => {
+                const response = await fetch(`${server.url}${pathname}`, { signal: AbortSignal.timeout(10_000) })
+                return { status: response.status, body: await response.text() }
+              }),
+            )
+
+            t.expect(streamed).toMatchObject({ status: 'rejected', reason: { code: 'ERR_STREAM_PREMATURE_CLOSE' } })
+            t.expect(buffered).toMatchObject({
+              status: 'fulfilled',
+              value: { status: 500, body: 'Could not proxy request.' },
+            })
+            t.expect(server.output.split('Could not finish proxying /streamed')).toHaveLength(2)
+          },
+        )
+      } finally {
+        frameworkServer.close()
+      }
+    })
+  })
+
   test('should return .html file when file and folder have the same name', async (t) => {
     await withSiteBuilder(t, async (builder) => {
       builder

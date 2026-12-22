@@ -685,6 +685,12 @@ const initializeProxy = async function ({
       })
     }
 
+    proxyRes.on('error', (err) => {
+      if (!res.destroyed) {
+        proxy.emit('error', err, req, res)
+      }
+    })
+
     const responseData: Buffer[] = []
     // @ts-expect-error FIXME: an undefined `req.url` resolves to `/undefined`
     const requestURL = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`)
