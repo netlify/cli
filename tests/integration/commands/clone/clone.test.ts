@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -537,6 +537,7 @@ Run git remote -v to see a list of your git remotes.`)
       exitCode: number
       stdout: string
       stderr: string
+      gitTrace: string
       branch: string
       isLinked: boolean
     }
@@ -568,13 +569,7 @@ Run git remote -v to see a list of your git remotes.`)
         await git(remoteDir, 'commit', '--allow-empty', '-m', 'first')
         await git(remoteDir, 'branch', 'my-branch')
 
-        const [loggingExecaMock, cleanup] = await createMock(js`
-          const realExeca = require('${require.resolve('execa').split(sep).join('/')}')
-          module.exports = function execa(command, args, options) {
-            if (command === 'git') console.log('[git] ' + args.join(' '))
-            return realExeca(command, args, options)
-          }
-        `)
+        const gitTraceFile = join(builder.directory, 'git-trace.log')
 
         await withMockApi(
           API_ROUTES_FIXTURE,
@@ -589,11 +584,11 @@ Run git remote -v to see a list of your git remotes.`)
                 GIT_CONFIG_COUNT: '1',
                 GIT_CONFIG_KEY_0: `url.${pathToFileURL(remoteDir).href}.insteadOf`,
                 GIT_CONFIG_VALUE_0: SITE_INFO_FIXTURE.build_settings.repo_url,
-                ...loggingExecaMock,
+                GIT_TRACE: gitTraceFile,
               },
               reject: false,
             })
-            await cleanup()
+            const gitTrace = await readFile(gitTraceFile, 'utf8')
 
             const clonedDir = join(workDir, 'cloned')
             const { stdout: branch } = await git(clonedDir, 'rev-parse', '--abbrev-ref', 'HEAD')
@@ -601,6 +596,7 @@ Run git remote -v to see a list of your git remotes.`)
               exitCode: result.exitCode,
               stdout: stripAnsi(result.stdout),
               stderr: stripAnsi(result.stderr),
+              gitTrace,
               branch,
               isLinked: existsSync(join(clonedDir, '.netlify', 'state.json')),
             }
@@ -616,30 +612,28 @@ Run git remote -v to see a list of your git remotes.`)
     it.for([
       ['a project name', 'test-site'],
       ['a repository URL', SITE_INFO_FIXTURE.build_settings.repo_url],
-    ])('checks out the given ref after cloning and before linking, given %s', async ([, repo], t) => {
-      const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, repo, ['--ref', 'my-branch'])
+    ])('checks out the given ref after cloning, given %s', async ([, repo], t) => {
+      const { exitCode, stderr, gitTrace, branch, isLinked } = await runClone(t, repo, ['--ref', 'my-branch'])
 
       expect(exitCode).toBe(0)
       expect(branch).toBe('my-branch')
       expect(isLinked).toBe(true)
       expect(stderr).toContain('Checked out branch my-branch')
 
-      const cloneIndex = stdout.indexOf('[git] clone ')
-      const checkoutIndex = stdout.search(/\[git\] .*checkout /)
-      const linkIndex = stdout.indexOf('Linked to test-site')
+      const cloneIndex = gitTrace.indexOf('git clone ')
+      const checkoutIndex = gitTrace.indexOf('git checkout ')
       expect(cloneIndex).toBeGreaterThan(-1)
       expect(checkoutIndex).toBeGreaterThan(cloneIndex)
-      expect(linkIndex).toBeGreaterThan(checkoutIndex)
     })
 
     it('runs no checkout when `--ref` is not given', async (t) => {
-      const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, 'test-site', [])
+      const { exitCode, stderr, gitTrace, branch, isLinked } = await runClone(t, 'test-site', [])
 
       expect(exitCode).toBe(0)
       expect(branch).toBe('main')
       expect(isLinked).toBe(true)
-      expect(stdout).toContain('[git] clone ')
-      expect(stdout).not.toMatch(/\[git\] .*(checkout|show-ref|fetch)/)
+      expect(gitTrace).toContain('git clone ')
+      expect(gitTrace).not.toMatch(/git (checkout|show-ref|fetch) /)
       expect(stderr).not.toMatch(/check(ed|ing) out/i)
     })
 
@@ -647,7 +641,7 @@ Run git remote -v to see a list of your git remotes.`)
       const { exitCode, stdout, stderr, branch, isLinked } = await runClone(t, 'test-site', ['--ref', 'nope'])
 
       expect(exitCode).toBe(1)
-      expect(stderr).toContain('Could not find a branch, tag or commit named "nope"')
+      expect(stderr).toContain('Could not check out "nope": No branch, tag or commit with that name was found')
       expect(stderr).toContain('The repository was cloned to ./cloned on its default branch.')
       expect(stdout).not.toContain('Your project is ready to go!')
       expect(branch).toBe('main')

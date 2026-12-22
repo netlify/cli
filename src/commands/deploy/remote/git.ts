@@ -103,7 +103,7 @@ const run = async (ctx: GitContext, args: string[]): Promise<{ exitCode: number;
   return result
 }
 
-const git = async (ctx: GitContext, args: string[]): Promise<string> => {
+export const git = async (ctx: GitContext, args: string[]): Promise<string> => {
   const { exitCode, stdout, stderr } = await run(ctx, args)
   if (exitCode !== 0) {
     throw new Error(`git ${args[0]} failed: ${stderr.trimEnd() || stdout}`)
@@ -111,7 +111,7 @@ const git = async (ctx: GitContext, args: string[]): Promise<string> => {
   return stdout.trim()
 }
 
-const tryGit = async (ctx: GitContext, args: string[]): Promise<string> => {
+export const tryGit = async (ctx: GitContext, args: string[]): Promise<string> => {
   const { exitCode, stdout } = await run(ctx, args)
   return exitCode === 0 ? stdout.trim() : ''
 }

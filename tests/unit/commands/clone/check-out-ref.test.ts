@@ -1,12 +1,15 @@
+import { execFile } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 
-import execa from 'execa'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkOutRef } from '../../../../src/commands/clone/clone.js'
+
+const execFileAsync = promisify(execFile)
 
 describe('checkOutRef', () => {
   let rootDir: string
@@ -15,8 +18,8 @@ describe('checkOutRef', () => {
   let commits: { main: string; branch: string; unreachable: string }
 
   const git = async (cwd: string, ...args: string[]): Promise<string> => {
-    const { stdout } = await execa('git', args, { cwd })
-    return stdout
+    const { stdout } = await execFileAsync('git', args, { cwd })
+    return stdout.trim()
   }
 
   const commit = async (cwd: string, message: string): Promise<string> => {
@@ -122,7 +125,7 @@ describe('checkOutRef', () => {
 
   it('fails on the default branch when the server refuses to serve the commit', async () => {
     await expect(checkOutRef(repoDir, commits.unreachable)).rejects.toThrow(
-      `Could not find a branch, tag or commit named "${commits.unreachable}"`,
+      'No branch, tag or commit with that name was found',
     )
 
     expect(await currentBranch()).toBe('main')
@@ -131,7 +134,7 @@ describe('checkOutRef', () => {
   it.each(['does-not-exist', 'HEAD', 'main~0', 'v1.0.0^{commit}', 'origin/main', 'deadbeef', 'f'.repeat(40)])(
     'fails on the default branch given %j',
     async (ref) => {
-      await expect(checkOutRef(repoDir, ref)).rejects.toThrow(`Could not find a branch, tag or commit named "${ref}"`)
+      await expect(checkOutRef(repoDir, ref)).rejects.toThrow('No branch, tag or commit with that name was found')
 
       expect(await currentBranch()).toBe('main')
     },

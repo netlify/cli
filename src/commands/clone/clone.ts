@@ -9,6 +9,7 @@ import { runGit } from '../../utils/run-git.js'
 import execa from '../../utils/execa.js'
 import type BaseCommand from '../base-command.js'
 import { getNetlifyGitRepoUrl, isNetlifyGitUrl, getNetlifyGitHost } from '../../utils/netlify-git.js'
+import { git, tryGit, type GitContext } from '../deploy/remote/git.js'
 import { link } from '../link/link.js'
 import type { CloneOptionValues } from './option_values.js'
 import { startSpinner } from '../../lib/spinner.js'
@@ -69,38 +70,21 @@ const cloneFromNetlifyGit = async (repoUrl: string, targetDir: string, debug: bo
   }
 }
 
-const refExists = async (repoDir: string, fullRef: string): Promise<boolean> => {
-  try {
-    await execa('git', ['show-ref', '--verify', '--quiet', fullRef], { cwd: repoDir })
-    return true
-  } catch {
-    return false
-  }
-}
+const refExists = async (ctx: GitContext, fullRef: string): Promise<boolean> =>
+  (await tryGit(ctx, ['show-ref', '--verify', fullRef])) !== ''
 
-const resolveCommit = async (repoDir: string, sha: string): Promise<string | null> => {
-  try {
-    const { stdout } = await execa('git', ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], { cwd: repoDir })
-    return stdout.trim()
-  } catch {
-    return null
-  }
-}
-
-const findCommit = async (repoDir: string, ref: string, debug: boolean): Promise<string | null> => {
+const findCommit = async (ctx: GitContext, ref: string): Promise<string> => {
   // Anything else would let `rev-parse` accept expressions such as `HEAD` or `@{-1}`.
-  if (!/^[\da-f]{4,64}$/i.test(ref)) return null
+  if (!/^[\da-f]{4,64}$/i.test(ref)) return ''
 
-  const localCommit = await resolveCommit(repoDir, ref)
+  const resolveCommit = () => tryGit(ctx, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+
+  const localCommit = await resolveCommit()
   if (localCommit || ref.length !== 40) return localCommit
 
-  try {
-    await execa('git', ['fetch', 'origin', ref], { cwd: repoDir, ...(debug ? { stdio: 'inherit' } : {}) })
-  } catch {
-    // Servers may refuse to serve a commit by SHA, which is no different from not having it.
-    return null
-  }
-  return await resolveCommit(repoDir, ref)
+  // Servers may refuse to serve a commit by SHA, which is no different from not having it.
+  await tryGit(ctx, ['fetch', 'origin', ref])
+  return await resolveCommit()
 }
 
 export const checkOutRef = async (
@@ -108,36 +92,34 @@ export const checkOutRef = async (
   ref: string,
   { debug = false }: { debug?: boolean } = {},
 ): Promise<string> => {
-  const runCheckout = async (args: string[]): Promise<void> => {
-    try {
-      await execa('git', [...(debug ? [] : ['-c', 'advice.detachedHead=false']), 'checkout', ...args, '--'], {
-        cwd: repoDir,
-        ...(debug ? { stdio: 'inherit' } : {}),
-      })
-    } catch (error) {
-      throw new Error(`Failed to check out "${ref}": ${error instanceof Error ? error.message : String(error)}`)
-    }
+  const ctx: GitContext = {
+    cwd: repoDir,
+    onCommand: debug
+      ? ({ args, stderr }) => {
+          log(chalk.dim([`git ${args.join(' ')}`, stderr].filter(Boolean).join('\n')))
+        }
+      : undefined,
   }
 
   // `origin/HEAD` is an alias for the default branch, not a branch named `HEAD`.
-  if (ref !== 'HEAD' && (await refExists(repoDir, `refs/remotes/origin/${ref}`))) {
+  if (ref !== 'HEAD' && (await refExists(ctx, `refs/remotes/origin/${ref}`))) {
     // A plain `git checkout <ref>` would prefer a tag of the same name.
-    await runCheckout(['-B', ref, '--track', `refs/remotes/origin/${ref}`])
+    await git(ctx, ['checkout', '-B', ref, '--track', `refs/remotes/origin/${ref}`, '--'])
     return `branch ${chalk.cyan(ref)}`
   }
 
-  if (await refExists(repoDir, `refs/tags/${ref}`)) {
-    await runCheckout(['--detach', `refs/tags/${ref}`])
+  if (await refExists(ctx, `refs/tags/${ref}`)) {
+    await git(ctx, ['checkout', '--detach', `refs/tags/${ref}`, '--'])
     return `tag ${chalk.cyan(ref)}`
   }
 
-  const commit = await findCommit(repoDir, ref, debug)
+  const commit = await findCommit(ctx, ref)
   if (commit) {
-    await runCheckout(['--detach', commit])
+    await git(ctx, ['checkout', '--detach', commit, '--'])
     return `commit ${chalk.cyan(ref)}`
   }
 
-  throw new Error(`Could not find a branch, tag or commit named "${ref}"`)
+  throw new Error('No branch, tag or commit with that name was found')
 }
 
 const checkOutRequestedRef = async ({ ref, debug }: CloneOptionValues, targetDir: string): Promise<void> => {
@@ -150,7 +132,9 @@ const checkOutRequestedRef = async ({ ref, debug }: CloneOptionValues, targetDir
   } catch (error) {
     spinner.error()
     const message = error instanceof Error ? error.message : String(error)
-    return logAndThrowError(`${message}\nThe repository was cloned to ${targetDir} on its default branch.`)
+    return logAndThrowError(
+      `Could not check out "${ref}": ${message}\nThe repository was cloned to ${targetDir} on its default branch.`,
+    )
   }
 }
 
