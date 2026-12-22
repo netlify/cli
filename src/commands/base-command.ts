@@ -10,13 +10,18 @@ import { resolveConfig } from '@netlify/config'
 import { getGlobalConfigStore, LocalState } from '@netlify/dev-utils'
 import { isCI } from 'ci-info'
 import { search } from '@inquirer/prompts'
-import { Command, CommanderError, Help, Option, type OptionValues } from 'commander'
+import { Command, type CommanderError, type Help, Option, type OptionValues } from 'commander'
 import debug from 'debug'
 import { findUp } from 'find-up'
 import { deepMerge, pick } from '../utils/object-utilities.js'
 
 import { getAgent } from '../lib/http-agent.js'
-import { skipKeychainMigrationPrompt, writeAuthTokenForStorage } from '../lib/secure-storage.js'
+import {
+  recordTokenStorage,
+  skipKeychainMigrationPrompt,
+  writeAuthTokenForStorage,
+  type StoredUser,
+} from '../lib/secure-storage.js'
 import {
   NETLIFY_CYAN,
   USER_AGENT,
@@ -193,6 +198,7 @@ async function getRepositoryRoot(cwd?: string): Promise<string | undefined> {
   if (res) {
     return join(res, '..')
   }
+  return undefined
 }
 
 export type BaseOptionValues = {
@@ -200,9 +206,22 @@ export type BaseOptionValues = {
   cwd?: string
   debug?: boolean
   filter?: string
-  httpProxy?: string
-  silent?: string
+  httpProxy?: string | true
+  silent?: boolean
   verbose?: boolean
+}
+
+/** Options defined by some commands that affect how the base command initializes */
+type InitOptionValues = BaseOptionValues & {
+  config?: string
+  context?: string
+  httpProxyCertificateFilename?: string | true
+  // `netlify login --new`
+  new?: boolean
+  offline?: boolean
+  // `netlify open --site` is a boolean flag, while other commands take a project name or ID
+  site?: string | boolean
+  siteId?: string
 }
 
 export async function storeToken(
@@ -212,7 +231,9 @@ export async function storeToken(
   globalConfig.set('userId', userId)
   const mode = await writeAuthTokenForStorage(userId, accessToken)
 
-  const userData = deepMerge(globalConfig.get(`users.${userId}`) as { auth?: { token?: string } } | undefined, {
+  // Read after the write: a keychain dialog can take a while, and another CLI process may update this account meanwhile
+  const previous = globalConfig.get(`users.${userId}`) as (StoredUser & Record<string, unknown>) | undefined
+  const userData = deepMerge(previous, {
     id: userId,
     name,
     email,
@@ -224,7 +245,7 @@ export async function storeToken(
       },
     },
   })
-  if (mode === 'keychain') delete userData.auth?.token
+  recordTokenStorage(userData, previous, mode)
   globalConfig.set(`users.${userId}`, userData)
 }
 
@@ -263,7 +284,7 @@ export default class BaseCommand extends Command {
    * This is called by .command() to create subcommands.
    * IMPORTANT: This function is called for each command! Don't do anything expensive here.
    */
-  createCommand(name?: string): BaseCommand {
+  override createCommand(name?: string): BaseCommand {
     const commandName = name || ''
     const base = new BaseCommand(commandName)
       .addOption(new Option('--silent', 'Silence CLI output').hideHelp(true))
@@ -292,7 +313,7 @@ export default class BaseCommand extends Command {
 
     base.hook('preAction', async (_parentCommand, actionCommand) => {
       setCommandForErrorReporting(actionCommand.name())
-      if (actionCommand.opts()?.debug) {
+      if (actionCommand.opts<BaseOptionValues>()?.debug) {
         process.env.DEBUG = '*'
       }
       debug(`${commandName}:preAction`)('start')
@@ -307,7 +328,7 @@ export default class BaseCommand extends Command {
     // or modify command instances during registration, so we need to set it on
     // the final instance that will actually execute.
     const originalAction = base.action.bind(base)
-    base.action = function (this: BaseCommand, fn: any) {
+    base.action = function (this: BaseCommand, fn: Parameters<Command['action']>[0]) {
       // Set exitOverride for option-related errors in non-interactive environments.
       // In non-interactive mode, we show the full help output instead of just a
       // brief error message, making it easier for users in CI/CD environments to
@@ -347,7 +368,7 @@ export default class BaseCommand extends Command {
   }
 
   /** Overrides the help output of commander with custom styling */
-  createHelp(): Help {
+  override createHelp(): Help {
     const help = super.createHelp()
 
     help.commandUsage = (command) => {
@@ -449,11 +470,11 @@ export default class BaseCommand extends Command {
       }
 
       // Aliases
-
-      // @ts-expect-error TS(2551) FIXME: Property '_aliases' does not exist on type 'Comman... Remove this comment to see the full error message
-      if (command._aliases.length !== 0) {
-        // @ts-expect-error TS(2551) FIXME: Property '_aliases' does not exist on type 'Comman... Remove this comment to see the full error message
-        const aliases = command._aliases.map((alias) => formatItem(`${parentCommand.name()} ${alias}`, null, true))
+      if (command.aliases().length !== 0) {
+        const aliases = command
+          .aliases()
+          // @ts-expect-error FIXME: throws for a non-root command without a parent
+          .map((alias) => formatItem(`${parentCommand.name()} ${alias}`, undefined, true))
         output = [...output, chalk.bold('ALIASES'), formatHelpList(aliases), '']
       }
 
@@ -534,6 +555,7 @@ export default class BaseCommand extends Command {
 
   async refreshAccounts() {
     try {
+      // FIXME(@netlify/api): `listAccountsForUser` response is missing fields and marks required ones optional
       const accounts = (await this.netlify.api.listAccountsForUser()) as MinimalAccount[]
       this.netlify.accounts = accounts
     } catch {
@@ -627,7 +649,7 @@ export default class BaseCommand extends Command {
    */
   private async init(actionCommand: BaseCommand) {
     debug(`${actionCommand.name()}:init`)('start')
-    const flags = actionCommand.opts()
+    const flags = actionCommand.opts<InitOptionValues>()
 
     // here we actually want to use the process.cwd as we are setting the workingDir
     // eslint-disable-next-line no-restricted-properties
@@ -654,7 +676,7 @@ export default class BaseCommand extends Command {
     // Get framework, add to analytics payload for every command, if a framework is set
     const fs = new NodeFS()
     // disable logging inside the project and FS if not in debug mode
-    fs.logger = actionCommand.opts()?.debug ? new DefaultLogger('debug') : new NoopLogger()
+    fs.logger = actionCommand.opts<BaseOptionValues>()?.debug ? new DefaultLogger('debug') : new NoopLogger()
     this.project = new Project(fs, this.workingDir, rootDir)
       .setEnvironment(process.env)
       .setNodeVersion(process.version)
@@ -674,7 +696,7 @@ export default class BaseCommand extends Command {
       this.project.workspace?.packages.length &&
       this.project.workspace.isRoot
     ) {
-      this.workspacePackage = await selectWorkspace(this.project, actionCommand.opts().filter)
+      this.workspacePackage = await selectWorkspace(this.project, actionCommand.opts<BaseOptionValues>().filter)
       this.workingDir = join(this.project.jsWorkspaceRoot, this.workspacePackage)
     }
 
@@ -719,10 +741,13 @@ export default class BaseCommand extends Command {
     }
 
     const agent = await getAgent({
+      // @ts-expect-error FIXME: a bare `--http-proxy` is `true`, which is then parsed as the URL "true"
       httpProxy: flags.httpProxy,
+      // @ts-expect-error FIXME: a bare `--http-proxy-certificate-filename` is `true`, which is then read as the file "true"
       certificateFile: flags.httpProxyCertificateFilename,
     })
     const apiOpts = { ...apiUrlOpts, agent }
+    // @ts-expect-error FIXME(@netlify/api): `agent` option is typed as `string` instead of `http.Agent`
     const api = new NetlifyAPI(token ?? '', apiOpts)
 
     actionCommand.siteId = flags.siteId || (typeof flags.site === 'string' && flags.site) || state.get('siteId')
@@ -763,7 +788,8 @@ export default class BaseCommand extends Command {
     // deploy by name along with by id
     let siteData = siteInfo
     if (!siteData.url && flags.site) {
-      const result = await getSiteByName(api, flags.site)
+      // FIXME: `netlify open --site` is a boolean flag, so this can be `true`
+      const result = await getSiteByName(api, flags.site as string)
       if (result == null) {
         return logAndThrowError(`Project with name "${flags.site}" not found`)
       }
@@ -861,7 +887,7 @@ export default class BaseCommand extends Command {
   }): Promise<CachedConfig> {
     const { configFilePath, cwd, host, offline, packagePath, pathPrefix, repositoryRoot, scheme, token } = opts
     // the flags that are passed to the command like `--debug` or `--offline`
-    const flags = this.opts()
+    const flags = this.opts<InitOptionValues>()
 
     try {
       // FIXME(serhalp): Type this in `netlify/build`! This is blocking a ton of proper types across the CLI.
@@ -885,7 +911,7 @@ export default class BaseCommand extends Command {
         featureFlags: this.featureFlags,
       })
     } catch (error_) {
-      // @ts-expect-error TS(2571) FIXME: Object is of type 'unknown'.
+      // @ts-expect-error FIXME: assumes the caught value is an `Error`
       const isUserError = error_.customErrorInfo !== undefined && error_.customErrorInfo.type === 'resolveConfig'
 
       // If we're failing due to an error thrown by us, it might be because the token we're using is invalid.
@@ -903,7 +929,7 @@ export default class BaseCommand extends Command {
         return this.getConfig({ ...opts, offline: true })
       }
 
-      // @ts-expect-error TS(2571) FIXME: Object is of type 'unknown'.
+      // @ts-expect-error FIXME: assumes the caught value is an `Error`
       const message = isUserError ? error_.message : error_.stack
       return logAndThrowError(message)
     }

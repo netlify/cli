@@ -1,13 +1,7 @@
-import type { OptionValues } from 'commander'
-
-import { chalk, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
+import { chalk, isLogSuppressed, log, logAndThrowError, logJson } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
 import { createRunsClient } from './runs.js'
-
-interface AgentDiffOptions extends OptionValues {
-  session?: string
-  json?: boolean
-}
+import type { AgentsDiffOptionValues } from './option_values.js'
 
 export const colorizeDiff = (diff: string) =>
   diff
@@ -22,7 +16,7 @@ export const colorizeDiff = (diff: string) =>
     })
     .join('\n')
 
-export const agentsDiff = async (id: string, options: AgentDiffOptions, command: BaseCommand) => {
+export const agentsDiff = async (id: string, options: AgentsDiffOptionValues, command: BaseCommand) => {
   await command.authenticate()
   const runs = createRunsClient(command.netlify)
 
@@ -39,7 +33,9 @@ export const agentsDiff = async (id: string, options: AgentDiffOptions, command:
   }
 
   if (!diff) {
-    log(chalk.dim(options.session ? 'This session changed no files.' : 'This agent run changed no files.'))
+    const message = options.session ? 'This session changed no files.' : 'This agent run changed no files.'
+    if (process.stdout.isTTY) log(chalk.dim(message))
+    else if (!isLogSuppressed()) process.stderr.write(`${message}\n`)
     return diff
   }
 

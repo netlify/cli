@@ -53,7 +53,11 @@ test('should track --telemetry-enable', async () => {
     expect(requests[0].headers['user-agent']).toBe(`${pkg.name}/${pkg.version}`)
     expect(requests[0].body).toHaveProperty('event', 'cli:user_telemetryEnabled')
     expect(requests[0].body).toHaveProperty('anonymousId', expect.any(String))
-    expect(requests[0].body).toHaveProperty('properties', { cliVersion: pkg.version, nodejsVersion })
+    expect(requests[0].body).toHaveProperty('properties', {
+      cliVersion: pkg.version,
+      nodejsVersion,
+      is_agent_runner: false,
+    })
   })
 })
 
@@ -63,6 +67,14 @@ test('should track in CI', async () => {
     const request = requests.find(({ path }) => path === '/api/v1/track')
     expect(request).toBeDefined()
     expect(request?.body).not.toHaveProperty('properties.ci_vendor')
+  })
+})
+
+test('should mark events sent from an agent runner', async () => {
+  await withMockApi(routes, async ({ apiUrl, requests }) => {
+    await callCli(['api', 'listSites'], getCLIOptions(apiUrl, { NETLIFY_AGENT_RUNNER_ID: 'runner-1' }))
+    const request = requests.find(({ path }) => path === '/api/v1/track')
+    expect(request?.body).toHaveProperty('properties.is_agent_runner', true)
   })
 })
 
@@ -122,6 +134,7 @@ test('should send invoked command on success', async () => {
       args: expect.any(Array),
       // TODO: this should be NPM however some CI tests are using pnpm which changes the value
       packageManager: expect.stringMatching(/npm|pnpm/),
+      is_agent_runner: false,
     })
   })
 })
@@ -149,6 +162,7 @@ test('should send invoked command on failure', async () => {
       args: expect.any(Array),
       // TODO: this should be NPM however some CI tests are using pnpm which changes the value
       packageManager: expect.stringMatching(/npm|pnpm/),
+      is_agent_runner: false,
     })
   })
 })

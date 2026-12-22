@@ -5,7 +5,7 @@ import terminalLink from 'terminal-link'
 
 import { normalizeContext } from '../../utils/env/index.js'
 import { findDuplicateKey, mergeDeployEnvVars, parseDeployEnvVar } from '../../utils/env/deploy-env-vars.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import { chalk, logAndThrowError, warn } from '../../utils/command-helpers.js'
 import type { DeployOptionValues } from './option_values.js'
 
@@ -75,6 +75,11 @@ For detailed configuration options, see the Netlify documentation.`,
         '--remote',
         'Build your project on Netlify instead of locally. Useful when building with native packages, on devices with limited resources or missing toolchains. Build logs stream in real time and are available on Netlify.',
       ).conflicts([...BUILD_RELATED_OPTIONS, 'alias', 'allowAnonymous', 'branch', 'createSite', 'siteName', 'trigger']),
+    )
+    .option(
+      '--yes',
+      'With --remote, confirm pushing your changes to a public repository, so non-interactive runs can deploy them',
+      false,
     )
     .addOption(
       new Option('--build', 'Do not use - this is now the default. Will be removed in future versions.')

@@ -24,9 +24,14 @@ const getServerLogsUrl = (deploy: DeployUrlFields, deployToProduction: boolean):
   }
 
   const params = new URLSearchParams({ panel: 'logs' })
-  // Server logs are kept per branch, not per deploy.
-  if (!deployToProduction && deploy.branch) {
-    params.set('branch', deploy.branch)
+  // The Server page's charts follow the branch, and its logs the deploy.
+  if (!deployToProduction) {
+    if (deploy.branch) {
+      params.set('branch', deploy.branch)
+    }
+    if (deploy.id) {
+      params.set('deploy', deploy.id)
+    }
   }
 
   return `${deploy.admin_url ?? ''}/server?${params.toString()}`

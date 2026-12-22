@@ -57,12 +57,13 @@ const getProductionBranches = (siteInfo: SiteInfo): string[] => {
 
 const parseSources = (rawSources: string[]): Source[] => {
   const sources: Source[] = []
-  for (const s of rawSources) {
-    if (!VALID_SOURCES.includes(s as Source)) {
-      throw new Error(`Invalid --source value "${s}". Valid values are: ${VALID_SOURCES.join(', ')}`)
+  for (const rawSource of rawSources) {
+    const source = VALID_SOURCES.find((validSource) => validSource === rawSource)
+    if (!source) {
+      throw new Error(`Invalid --source value "${rawSource}". Valid values are: ${VALID_SOURCES.join(', ')}`)
     }
-    if (!sources.includes(s as Source)) {
-      sources.push(s as Source)
+    if (!sources.includes(source)) {
+      sources.push(source)
     }
   }
   return sources
@@ -192,8 +193,6 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       }
     }
   }
-  const serverByDefault = !rawSources && sources.includes('server')
-
   let deployId: string | undefined
   let deployTargeted = false
   let urlBranch: string | undefined
@@ -228,19 +227,15 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     }
   }
 
-  // Server logs can be filtered by branch, but not by deploy.
-  if (sources.includes('server') && deployTargeted && !urlBranch) {
-    if (serverByDefault) {
-      sources = sources.filter((source) => source !== 'server')
-    } else {
-      return logAndThrowError(
-        options.deployId
-          ? 'Server logs cannot be filtered by deploy. Remove --deploy-id or the server source.'
-          : 'Server logs cannot be filtered by deploy. Use a branch URL instead of a deploy permalink, or remove the server source.',
-      )
-    }
+  // A branch URL shows the branch's server logs. A deploy ID or permalink shows
+  // that deploy's, whichever branch it's on.
+  const serverDeployId = deployTargeted && !urlBranch ? deployId : undefined
+  let serverBranches: string[] = []
+  if (urlBranch) {
+    serverBranches = [urlBranch]
+  } else if (!serverDeployId) {
+    serverBranches = getProductionBranches(siteInfo)
   }
-  const serverBranches = urlBranch ? [urlBranch] : getProductionBranches(siteInfo)
 
   const now = Date.now()
   let historicalRange: { from: number; to: number } | undefined
@@ -300,6 +295,7 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       to: historicalRange.to,
       levelsToPrint,
       serverBranches,
+      serverDeployId,
       json,
       timeDescription: humanizeTimeRange(sinceValue, untilValue),
     })
@@ -321,6 +317,7 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     edgeFunctionNames,
     levelsToPrint,
     serverBranches,
+    serverDeployId,
     json,
   })
 }
@@ -337,6 +334,7 @@ const runHistoricalMode = async ({
   to,
   levelsToPrint,
   serverBranches,
+  serverDeployId,
   json,
   timeDescription,
 }: {
@@ -351,6 +349,7 @@ const runHistoricalMode = async ({
   to: number
   levelsToPrint: string[]
   serverBranches: string[]
+  serverDeployId?: string
   json: boolean
   timeDescription: string
 }) => {
@@ -409,6 +408,7 @@ const runHistoricalMode = async ({
       to,
       levels: levelsToPrint,
       branches: serverBranches,
+      deployId: serverDeployId,
     })
     allEntries.push(...entries)
     serverLogsTruncated = truncated
@@ -452,6 +452,7 @@ export const runFollowMode = async ({
   edgeFunctionNames,
   levelsToPrint,
   serverBranches,
+  serverDeployId,
   json,
 }: {
   sources: Source[]
@@ -464,6 +465,7 @@ export const runFollowMode = async ({
   edgeFunctionNames: string[]
   levelsToPrint: string[]
   serverBranches: string[]
+  serverDeployId?: string
   json: boolean
 }) => {
   const assignColor = createColorAssigner()
@@ -471,6 +473,11 @@ export const runFollowMode = async ({
   const onEntry = (entry: LogEntry) => {
     const key = `${entry.source}:${entry.name}`
     printEntry(entry, levelsToPrint, json, assignColor(key))
+  }
+
+  const onStreamError = (error: Error) => {
+    logError(error)
+    process.exitCode = 1
   }
 
   if (sources.includes('deploy')) {
@@ -502,7 +509,7 @@ export const runFollowMode = async ({
         if (functionNames.length === 0) {
           validateFunctionCount(selected.length)
         }
-        streamFunctions(selected, siteId, accessToken, onEntry)
+        streamFunctions(selected, siteId, accessToken, onEntry, deployId, onStreamError)
       } catch (error) {
         return logAndThrowError((error as Error).message)
       }
@@ -510,7 +517,7 @@ export const runFollowMode = async ({
   }
 
   if (sources.includes('edge-functions') && deployId) {
-    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry)
+    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry, onStreamError)
   }
 
   if (sources.includes('server')) {
@@ -520,6 +527,7 @@ export const runFollowMode = async ({
       accessToken,
       levels: levelsToPrint,
       branches: serverBranches,
+      deployId: serverDeployId,
       onEntry,
       onError: logError,
     })

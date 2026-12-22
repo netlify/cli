@@ -1,8 +1,9 @@
-import { Option, OptionValues } from 'commander'
+import { Option } from 'commander'
 import terminalLink from 'terminal-link'
 
 import { AUTO_UPDATE_ENV } from '../../utils/init/agent-skills-refresh.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
+import type { InitOptionValues } from './option_values.js'
 
 export const createInitCommand = (program: BaseCommand) =>
   program
@@ -42,7 +43,7 @@ Set ${AUTO_UPDATE_ENV}=false to turn that off.
 For more information about getting started with Netlify CLI, see ${terminalLink(docsUrl, docsUrl, { fallback: false })}
 `
     })
-    .action(async (options: OptionValues, command: BaseCommand) => {
+    .action(async (options: InitOptionValues, command: BaseCommand) => {
       const { init } = await import('./init.js')
       await init(options, command, {
         skipPromptsWithoutTerminal: true,

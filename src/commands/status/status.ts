@@ -1,6 +1,5 @@
 import clean from 'clean-deep'
 import { getLegacyConfigFilePath } from '@netlify/dev-utils'
-import type { OptionValues } from 'commander'
 import prettyjson from 'prettyjson'
 
 import {
@@ -13,9 +12,11 @@ import {
   warn,
   type APIError,
 } from '../../utils/command-helpers.js'
+import { warnAboutPlaintextAccounts } from '../../lib/secure-storage.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import type { TokenLocation } from '../../utils/types.js'
 import type BaseCommand from '../base-command.js'
+import type { StatusOptionValues } from './option_values.js'
 
 // TODO: centralize these in a shared error-code dictionary alongside the exit codes.
 export const STATUS_ERROR_CODES = {
@@ -38,10 +39,10 @@ const formatTokenStorage = (location: TokenLocation): string => {
   }
 }
 
-export const status = async (options: OptionValues, command: BaseCommand) => {
+export const status = async (options: StatusOptionValues, command: BaseCommand) => {
   const { accounts, api, globalConfig, site, siteInfo } = command.netlify
   const currentUserId = globalConfig.get('userId') as string | undefined
-  const [accessToken, tokenLocation] = await getToken(options.auth as string | undefined)
+  const [accessToken, tokenLocation] = await getToken(options.auth)
 
   if (!accessToken) {
     if (options.json) {
@@ -110,12 +111,11 @@ export const status = async (options: OptionValues, command: BaseCommand) => {
     Teams: accounts.map(({ name }) => name),
   }
 
-  const cleanAccountData =
-    // TODO(serhalp) `deep-clean` type declaration is invalid (this is obscured by `skipLibCheck`). Open a PR or use
-    // another lib.
-    (clean as unknown as <T extends Record<string | number | symbol, unknown>>(obj: T) => Partial<T>)(accountData)
+  // FIXME(clean-deep): its CJS `module.exports` function is declared as an ES `export default`
+  const cleanAccountData = (clean as unknown as typeof clean.default)(accountData)
 
   log(prettyjson.render({ ...cleanAccountData, 'Auth token storage': formatTokenStorage(tokenLocation) }))
+  warnAboutPlaintextAccounts(globalConfig, currentUserId)
 
   if (!siteId) {
     if (options.json) {

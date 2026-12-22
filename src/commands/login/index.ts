@@ -1,7 +1,7 @@
-import { OptionValues } from 'commander'
 import terminalLink from 'terminal-link'
 
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
+import type { LoginOptionValues } from './option_values.js'
 
 export const createLoginCommand = (program: BaseCommand) =>
   program
@@ -22,7 +22,7 @@ To store it in a plaintext config file instead, set NETLIFY_USE_LEGACY_AUTH_STOR
 For more information about Netlify authentication, see ${terminalLink(docsUrl, docsUrl, { fallback: false })}
 `
     })
-    .action(async (options: OptionValues, command: BaseCommand) => {
+    .action(async (options: LoginOptionValues, command: BaseCommand) => {
       const { login } = await import('./login.js')
       await login(options, command)
     })

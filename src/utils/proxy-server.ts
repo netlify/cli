@@ -1,9 +1,10 @@
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
 
 import type BaseCommand from '../commands/base-command.js'
-import type { $TSFixMe, NetlifyOptions } from '../commands/types.js'
+import type { NetlifyOptions, NetlifySite } from '../commands/types.js'
 import type { BlobsContextWithEdgeAccess } from '../lib/blobs/blobs.js'
 import type { FunctionsRegistry } from '../lib/functions/registry.js'
+import type { GeolocationMode } from '../lib/geo-location.js'
 
 import { exit, log, NETLIFYDEVERR, type NormalizedCachedConfigConfig } from './command-helpers.js'
 import { startProxy } from './proxy.js'
@@ -20,8 +21,8 @@ interface InspectSettings {
 }
 
 export const generateInspectSettings = (
-  edgeInspect: boolean | string,
-  edgeInspectBrk: boolean | string,
+  edgeInspect: boolean | string | undefined,
+  edgeInspectBrk: boolean | string | undefined,
 ): InspectSettings => {
   const enabled = Boolean(edgeInspect) || Boolean(edgeInspectBrk)
   const pause = Boolean(edgeInspectBrk)
@@ -32,6 +33,7 @@ export const generateInspectSettings = (
     if (edgeInspectBrk) {
       return typeof edgeInspectBrk === 'string' ? edgeInspectBrk : undefined
     }
+    return undefined
   }
 
   return {
@@ -75,16 +77,16 @@ export const startProxyServer = async ({
   config: NormalizedCachedConfigConfig
   // An override for the Netlify config path
   configPath?: string
-  debug: boolean
-  disableEdgeFunctions: boolean
+  debug: boolean | undefined
+  disableEdgeFunctions: boolean | undefined
   env: NetlifyOptions['cachedConfig']['env']
   inspectSettings: InspectSettings
   getUpdatedConfig: () => Promise<NormalizedCachedConfigConfig>
-  geolocationMode: string
-  geoCountry: string
+  geolocationMode: GeolocationMode
+  geoCountry: string | undefined
   settings: ServerSettings
-  offline: boolean
-  site: $TSFixMe
+  offline: boolean | undefined
+  site: NetlifySite
   siteInfo: SiteInfo
   projectDir: string
   repositoryRoot?: string
