@@ -27,7 +27,12 @@ If you specify a target directory, the repo will be cloned into that directory. 
     .argument('[targetDir]', 'directory in which to clone the repository - will be created if it does not exist')
     .option('--id <id>', 'ID of existing Netlify project to link to (only for GitHub/GitLab repos)')
     .option('--name <name>', 'Name of existing Netlify project to link to (only for GitHub/GitLab repos)')
-    .addOption(new Option('--ref <ref>', 'Branch, tag or commit to check out after cloning').argParser(validateGitRef))
+    .addOption(
+      new Option(
+        '--ref <ref>',
+        "Branch, tag or commit SHA to check out after cloning (default: the repository's default branch)",
+      ).argParser(validateGitRef),
+    )
     .addExamples([
       'netlify clone my-site-name',
       'netlify clone https://my-site.netlify.app',
@@ -41,6 +46,7 @@ If you specify a target directory, the repo will be cloned into that directory. 
       'netlify clone my-site-name ./local-folder',
       'netlify clone my-site-name --ref my-branch',
       'netlify clone vibecoder/next-unicorn --ref v1.2.3',
+      'netlify clone vibecoder/next-unicorn --ref 1a2b3c4',
     ])
     .addHelpText('after', () => {
       const docsUrl = 'https://docs.netlify.com/cli/get-started/#link-and-unlink-sites'

@@ -38,7 +38,7 @@ netlify clone
 - `name` (*string*) - Name of existing Netlify project to link to (only for GitHub/GitLab repos)
 - `debug` (*boolean*) - Print debugging information
 - `auth` (*string*) - Netlify auth token - can be used to run this command without logging in
-- `ref` (*string*) - Branch, tag or commit to check out after cloning
+- `ref` (*string*) - Branch, tag or commit SHA to check out after cloning (default: the repository's default branch)
 
 **Examples**
 
@@ -55,6 +55,7 @@ netlify clone --name my-project-name vibecoder/next-unicorn
 netlify clone my-site-name ./local-folder
 netlify clone my-site-name --ref my-branch
 netlify clone vibecoder/next-unicorn --ref v1.2.3
+netlify clone vibecoder/next-unicorn --ref 1a2b3c4
 ```
 
 
