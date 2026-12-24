@@ -3,9 +3,8 @@ import readline from 'readline'
 import type { Readable, Writable } from 'stream'
 
 import { getToken } from '../../utils/command-helpers.js'
+import { getNetlifyGitHost } from '../../utils/netlify-git.js'
 import type { GitCredentialOptionValues } from './option_values.js'
-
-export const NETLIFY_GIT_HOST = 'git.netlify.com'
 
 export const parseGitCredentialInput = async (input: Readable): Promise<Partial<Record<string, string>>> => {
   const rl = readline.createInterface({
@@ -38,7 +37,7 @@ export const gitCredential = async (operation: string, _options: GitCredentialOp
 
   const input = await parseGitCredentialInput(process.stdin)
 
-  if (input.host?.split(':')[0] !== NETLIFY_GIT_HOST) {
+  if (input.host?.split(':')[0] !== getNetlifyGitHost()) {
     return
   }
 

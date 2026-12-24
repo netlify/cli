@@ -3,30 +3,42 @@ import path, { join } from 'path'
 import { pipeline } from 'stream/promises'
 import { Readable } from 'stream'
 
-import { SERVER_DIRECTORY } from '@netlify/build'
+import { getServerEntry } from '@netlify/build'
 import {
-  findServerEntry,
   zipFunctions,
   zipServer,
+  type Config as FunctionsConfig,
   type FunctionResult,
+  type NetlifyServerConfig,
+  type ServerResult,
   type TrafficRules,
 } from '@netlify/zip-it-and-ship-it'
 
-import BaseCommand from '../../commands/base-command.js'
-import { $TSFixMe } from '../../commands/types.js'
+import type BaseCommand from '../../commands/base-command.js'
+import type { FeatureFlags } from '../feature-flags.js'
 import { INTERNAL_FUNCTIONS_FOLDER } from '../functions/functions.js'
 
 import { hasherCtor, manifestCollectorCtor } from './hasher-segments.js'
 import type { StatusCallback } from './status-cb.js'
-import type { ServerUploadFile } from './upload-files.js'
+import type { FunctionUploadFile, ServerUploadFile } from './upload-files.js'
 
 // Maximum age of functions manifest (2 minutes).
 const MANIFEST_FILE_TTL = 12e4
 
-interface ServerBundle {
-  path: string
+// The deploy API's `server` object.
+interface ServerPayload {
+  sha: string
+  generator?: ServerResult['generator']
   region?: string
+  instance_size?: ServerResult['instanceSize']
+  routes?: ServerResult['routes']
+  excluded_routes?: ServerResult['excludedRoutes']
+  runtime_version?: ServerResult['runtimeVersion']
+  scale?: ServerResult['scale']
+  sticky_sessions?: ServerResult['stickySessions']
 }
+
+type HashedFunctionFile = FunctionUploadFile & { hash: string; relname: string }
 
 const getFunctionZips = async ({
   command,
@@ -40,13 +52,13 @@ const getFunctionZips = async ({
 }: {
   command: BaseCommand
   directories: string[]
-  functionsConfig?: $TSFixMe
-  manifestPath: $TSFixMe
-  rootDir: $TSFixMe
+  functionsConfig?: FunctionsConfig | undefined
+  manifestPath?: string | undefined
+  rootDir?: string | undefined
   skipFunctionsCache?: boolean | undefined
-  statusCb: $TSFixMe
-  tmpDir: $TSFixMe
-}): Promise<(FunctionResult & { buildData?: unknown })[]> => {
+  statusCb: StatusCallback
+  tmpDir: string
+}): Promise<FunctionResult[]> => {
   statusCb({
     type: 'functions-manifest',
     msg: 'Looking for a functions cache...',
@@ -56,7 +68,7 @@ const getFunctionZips = async ({
   if (manifestPath) {
     try {
       const { functions, timestamp } = JSON.parse(await readFile(manifestPath, 'utf-8')) as {
-        functions: (FunctionResult & { buildData?: unknown })[]
+        functions: FunctionResult[]
         timestamp: number
       }
       const manifestAge = Date.now() - timestamp
@@ -98,27 +110,29 @@ const getFunctionZips = async ({
   })
 }
 
+// @netlify/build only takes boolean flags.
+const toBuildFeatureFlags = (featureFlags: FeatureFlags = {}): Record<string, boolean> =>
+  Object.fromEntries(Object.entries(featureFlags).map(([name, value]) => [name, value === true]))
+
 const getServerBundle = async ({
+  featureFlags,
   packagePath,
   rootDir,
-  serverEnabled,
+  serverConfig,
   serverManifestPath,
   tmpDir,
 }: {
+  featureFlags?: FeatureFlags | undefined
   packagePath?: string | undefined
   rootDir?: string | undefined
-  serverEnabled?: boolean | undefined
+  serverConfig?: NetlifyServerConfig | undefined
   serverManifestPath?: string | undefined
   tmpDir: string
-}): Promise<ServerBundle | undefined> => {
-  if (!serverEnabled) {
-    return undefined
-  }
-
+}): Promise<ServerResult | undefined> => {
   if (serverManifestPath) {
     try {
       const { server, timestamp } = JSON.parse(await readFile(serverManifestPath, 'utf-8')) as {
-        server?: ServerBundle
+        server?: ServerResult
         timestamp: number
       }
 
@@ -131,13 +145,15 @@ const getServerBundle = async ({
     }
   }
 
-  const entryPath = rootDir ? await findServerEntry(join(rootDir, packagePath ?? '', SERVER_DIRECTORY)) : undefined
+  const serverEntry = rootDir
+    ? await getServerEntry({ buildDir: rootDir, featureFlags: toBuildFeatureFlags(featureFlags), packagePath })
+    : undefined
 
-  if (entryPath === undefined) {
+  if (serverEntry === undefined) {
     return undefined
   }
 
-  return await zipServer(entryPath, join(tmpDir, 'server'), { basePath: rootDir })
+  return await zipServer(serverEntry.entryPath, join(tmpDir, 'server'), { basePath: rootDir, config: serverConfig })
 }
 
 const trafficRulesConfig = (trafficRules?: TrafficRules) => {
@@ -161,54 +177,60 @@ const trafficRulesConfig = (trafficRules?: TrafficRules) => {
   }
 }
 
+const toFunctionConfigPayload = (func: FunctionResult) => ({
+  display_name: func.displayName,
+  excluded_routes: func.excludedRoutes,
+  generator: func.generator,
+  memory: func.memory,
+  region: func.region,
+  routes: func.routes,
+  build_data: func.buildData,
+  priority: func.priority,
+  traffic_rules: trafficRulesConfig(func.trafficRules),
+  vcpu: func.vcpu,
+})
+
+type FunctionConfigPayload = ReturnType<typeof toFunctionConfigPayload>
+
 const hashFns = async (
   command: BaseCommand,
   directories: string[],
   {
     concurrentHash,
+    featureFlags,
     functionsConfig,
     hashAlgorithm = 'sha256',
     manifestPath,
     packagePath,
     rootDir,
-    serverEnabled,
+    serverConfig,
     serverManifestPath,
     skipFunctionsCache,
     statusCb,
     tmpDir,
   }: {
     concurrentHash?: number
-    functionsConfig?: $TSFixMe
+    featureFlags?: FeatureFlags | undefined
+    functionsConfig?: FunctionsConfig | undefined
     hashAlgorithm?: string | undefined
     manifestPath?: string | undefined
     packagePath?: string | undefined
     rootDir?: string | undefined
-    serverEnabled?: boolean | undefined
+    serverConfig?: NetlifyServerConfig | undefined
     serverManifestPath?: string | undefined
     skipFunctionsCache?: boolean | undefined
-    statusCb: $TSFixMe
-    tmpDir: $TSFixMe
+    statusCb: StatusCallback
+    tmpDir: string
   },
 ): Promise<{
   functionSchedules?: { name: string; cron: string }[] | undefined
   functions: Record<string, string>
-  functionsWithNativeModules: $TSFixMe[]
-  shaMap?: Record<string, $TSFixMe> | undefined
-  fnShaMap?: Record<string, $TSFixMe[]> | undefined
-  fnConfig?: Record<string, $TSFixMe> | undefined
-  server?: { sha: string; region?: string } | undefined
+  functionsWithNativeModules: FunctionResult[]
+  fnShaMap?: Record<string, HashedFunctionFile[]> | undefined
+  fnConfig?: Record<string, FunctionConfigPayload> | undefined
+  server?: ServerPayload | undefined
   serverShaMap?: Record<string, ServerUploadFile[]> | undefined
 }> => {
-  // Exit early if there is nothing to bundle. A site can have a server without
-  // any functions directory.
-  if (directories.length === 0 && !serverEnabled) {
-    return { functions: {}, functionsWithNativeModules: [], shaMap: {} }
-  }
-
-  if (!tmpDir) {
-    throw new Error('Missing tmpDir directory for zipping files')
-  }
-
   const [functionZips, serverBundle] = await Promise.all([
     directories.length === 0
       ? []
@@ -222,8 +244,12 @@ const hashFns = async (
           statusCb,
           tmpDir,
         }),
-    getServerBundle({ packagePath, rootDir, serverEnabled, serverManifestPath, tmpDir }),
+    getServerBundle({ featureFlags, packagePath, rootDir, serverConfig, serverManifestPath, tmpDir }),
   ])
+
+  if (directories.length === 0 && serverBundle === undefined) {
+    return { functions: {}, functionsWithNativeModules: [] }
+  }
 
   // ZISI's in-memory FunctionResult only nests bootstrap/runtime version into
   // buildData when writing the manifest cache. Reconstruct it for direct-zip paths.
@@ -267,41 +293,26 @@ const hashFns = async (
       trafficRules,
     }),
   )
-  const fnConfig = functionZips
-    .filter((func) =>
-      Boolean(
-        func.displayName ||
-        func.generator ||
-        func.routes ||
-        func.buildData ||
-        func.priority ||
-        func.trafficRules ||
-        func.region ||
-        func.memory ||
-        func.vcpu,
-      ),
-    )
-    .reduce(
-      (funcs, curr) => ({
-        ...funcs,
-        [curr.name]: {
-          display_name: curr.displayName,
-          excluded_routes: curr.excludedRoutes,
-          generator: curr.generator,
-          memory: curr.memory,
-          region: curr.region,
-          routes: curr.routes,
-          build_data: curr.buildData,
-          priority: curr.priority,
-          traffic_rules: trafficRulesConfig(curr.trafficRules),
-          vcpu: curr.vcpu,
-        },
-      }),
-      {},
-    )
+  const fnConfig = Object.fromEntries(
+    functionZips
+      .filter((func) =>
+        Boolean(
+          func.displayName ||
+          func.generator ||
+          func.routes ||
+          func.buildData ||
+          func.priority ||
+          func.trafficRules ||
+          func.region ||
+          func.memory ||
+          func.vcpu,
+        ),
+      )
+      .map((func) => [func.name, toFunctionConfigPayload(func)]),
+  )
   const functionSchedules = functionZips
     .map(({ name, schedule }) => schedule && { name, cron: schedule })
-    .filter((schedule) => schedule !== '' && schedule !== undefined)
+    .filter((schedule): schedule is { name: string; cron: string } => schedule !== '' && schedule !== undefined)
   const functionsWithNativeModules = functionZips.filter(
     ({ nativeNodeModules }) => nativeNodeModules !== undefined && Object.keys(nativeNodeModules).length !== 0,
   )
@@ -312,9 +323,9 @@ const hashFns = async (
 
   // Written to by manifestCollector
   // normalizedPath: hash (wanted by deploy API)
-  const functions = {}
+  const functions: Record<string, string> = {}
   // hash: [fileObj, fileObj, fileObj]
-  const fnShaMap = {}
+  const fnShaMap: Record<string, HashedFunctionFile[]> = {}
   const manifestCollector = manifestCollectorCtor(functions, fnShaMap, { statusCb })
 
   await pipeline([functionStream, hasher, manifestCollector])
@@ -328,14 +339,14 @@ const hashFns = async (
 // map keyed by name. It still goes through the same hashing pipeline, so the
 // upload flow can treat it like any other artifact.
 const hashServer = async (
-  serverBundle: ServerBundle | undefined,
+  serverBundle: ServerResult | undefined,
   {
     concurrentHash,
     hashAlgorithm,
     statusCb,
     tmpDir,
-  }: { concurrentHash?: number; hashAlgorithm?: string; statusCb: StatusCallback; tmpDir: string },
-): Promise<{ server?: { sha: string; region?: string }; serverShaMap?: Record<string, ServerUploadFile[]> }> => {
+  }: { concurrentHash?: number; hashAlgorithm: string; statusCb: StatusCallback; tmpDir: string },
+): Promise<{ server?: ServerPayload; serverShaMap?: Record<string, ServerUploadFile[]> }> => {
   if (!serverBundle) {
     return {}
   }
@@ -352,7 +363,7 @@ const hashServer = async (
   }
 
   const servers: Record<string, string> = {}
-  const serverShaMap: Record<string, ServerUploadFile[]> = {}
+  const serverShaMap: Record<string, (ServerUploadFile & { relname: string })[]> = {}
 
   await pipeline([
     Readable.from([fileObj]),
@@ -360,7 +371,19 @@ const hashServer = async (
     manifestCollectorCtor(servers, serverShaMap, { statusCb }),
   ])
 
-  return { server: { sha: Object.values(servers)[0], region: serverBundle.region }, serverShaMap }
+  const server: ServerPayload = {
+    sha: Object.values(servers)[0],
+    generator: serverBundle.generator,
+    region: serverBundle.region,
+    instance_size: serverBundle.instanceSize,
+    routes: serverBundle.routes,
+    excluded_routes: serverBundle.excludedRoutes,
+    runtime_version: serverBundle.runtimeVersion,
+    scale: serverBundle.scale,
+    sticky_sessions: serverBundle.stickySessions,
+  }
+
+  return { server, serverShaMap }
 }
 
 export default hashFns

@@ -1,6 +1,7 @@
 import type { NetlifyAPI } from '@netlify/api'
 
 import { getWebSocket } from '../../../utils/websockets/index.js'
+import { SOCKETEER_URL } from '../../../utils/socketeer.js'
 import { buildFunctionLogsUrl, fetchHistoricalLogs } from '../log-api.js'
 import type { LogEntry } from '../log-api.js'
 
@@ -19,9 +20,11 @@ export const listFunctions = async (
   deployId?: string,
 ): Promise<NetlifyFunction[]> => {
   if (deployId) {
+    // FIXME(@netlify/api): `getSiteDeploy` response is missing `available_functions`
     const deploy = (await client.getSiteDeploy({ siteId, deployId })) as { available_functions?: NetlifyFunction[] }
     return deploy.available_functions ?? []
   }
+  // FIXME(@netlify/api): `searchSiteFunctions` is typed as an array, but responds with `{ functions }`
   const searchResponse = (await client.searchSiteFunctions({ siteId })) as { functions?: NetlifyFunction[] }
   return searchResponse.functions ?? []
 }
@@ -68,15 +71,13 @@ export const fetchFunctionHistoricalLogs = async ({
     functions.map(async (fn) => {
       const baseUrl = buildFunctionLogsUrl({ siteId, branch: fn.branch, functionName: fn.n })
       const entries = await fetchHistoricalLogs({ baseUrl, accessToken, from, to, deployId })
-      return entries.map(
-        (entry): LogEntry => ({
-          source: 'function',
-          name: fn.n,
-          ts: entry.ts,
-          level: entry.level || 'INFO',
-          message: entry.message,
-        }),
-      )
+      return entries.map((entry): LogEntry => ({
+        source: 'function',
+        name: fn.n,
+        ts: entry.ts,
+        level: entry.level || 'INFO',
+        message: entry.message,
+      }))
     }),
   )
   return results.flat()
@@ -87,11 +88,13 @@ export const streamFunctions = (
   siteId: string,
   accessToken: string | null | undefined,
   onEntry: (entry: LogEntry) => void,
+  deployId?: string,
+  onError?: (error: Error) => void,
 ): (() => void) => {
   const sockets: ReturnType<typeof getWebSocket>[] = []
 
   for (const fn of functions) {
-    const ws = getWebSocket('wss://socketeer.services.netlify.com/function/logs')
+    const ws = getWebSocket(`${SOCKETEER_URL}/function/logs`)
     sockets.push(ws)
 
     ws.on('open', () => {
@@ -101,12 +104,17 @@ export const streamFunctions = (
           site_id: siteId,
           access_token: accessToken,
           account_id: fn.a,
+          scope: deployId ? `deploy:${deployId}` : undefined,
         }),
       )
     })
 
     ws.on('message', (data: string) => {
-      const logData = JSON.parse(data) as { level: string; message: string; ts?: number }
+      const logData = JSON.parse(data) as { type?: string; level: string; message: string; ts?: number }
+      if (logData.type === 'error') {
+        onError?.(new Error(`Could not stream logs for function ${fn.n}: ${logData.message}`))
+        return
+      }
       onEntry({
         source: 'function',
         name: fn.n,

@@ -2,13 +2,13 @@ import { readFile, rm } from 'fs/promises'
 import { join } from 'path'
 import { env } from 'process'
 
-import { ListResultBlob } from '@netlify/blobs'
+import type { ListResultBlob } from '@netlify/blobs'
 import { BlobsServer } from '@netlify/blobs/server'
 import httpProxy from 'http-proxy'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { FixtureTestContext, setupFixtureTests } from '../../utils/fixture.js'
-import { Route } from '../../utils/mock-api-vitest.js'
+import { type FixtureTestContext, setupFixtureTests } from '../../utils/fixture.js'
+import type { Route } from '../../utils/mock-api.js'
 import { temporaryDirectory } from '../../../../src/utils/temporary-file.js'
 
 const blobsProxy = httpProxy.createProxyServer({})
@@ -118,7 +118,7 @@ describe('blobs:* commands', () => {
         fixture.callCli(['blobs:get', 'my-store', 'my-key'], {
           offline: false,
         }),
-      ).rejects.toThrowError('Error: Blob my-key does not exist in store my-store')
+      ).rejects.toThrow('Error: Blob my-key does not exist in store my-store')
     })
 
     test<FixtureTestContext>('should send the region to the API when one is given', async ({ fixture }) => {
@@ -149,7 +149,7 @@ describe('blobs:* commands', () => {
         fixture.callCli(['blobs:list', 'my-store', '--region', 'mars-north-1', '--json'], {
           offline: false,
         }),
-      ).rejects.toThrowError('not a supported Netlify Blobs region')
+      ).rejects.toThrow('not a supported Netlify Blobs region')
     })
   })
 })

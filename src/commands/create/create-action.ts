@@ -7,25 +7,25 @@ import readline from 'readline'
 import { pipeline } from 'stream/promises'
 import { promisify } from 'util'
 
-import type { OptionValues } from 'commander'
-import inquirer from 'inquirer'
 import fetch from 'node-fetch'
 
+import { select } from '@inquirer/prompts'
 import type { NetlifyAPI } from '@netlify/api'
 import { LocalState } from '@netlify/dev-utils'
-import { Octokit } from '@octokit/rest'
 
 import { chalk, logAndThrowError, log, logJson, warn, type APIError } from '../../utils/command-helpers.js'
 import { ensureNetlifyIgnore } from '../../utils/gitignore.js'
 import { getGitHubToken as promptForGitHubToken } from '../../utils/gh-auth.js'
+import { requestGitHub, type GitHubUser } from '../../utils/github-api.js'
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import { track } from '../../utils/telemetry/index.js'
 import { extractZip } from '../../utils/zip.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentRunner } from '../agents/types.js'
-import { validatePrompt, validateAgent, formatStatus } from '../agents/utils.js'
+import { validatePrompt, validateAgent, formatStatus, resolveAgentAlias } from '../agents/utils.js'
 import type { SiteInfo } from '../../utils/types.js'
+import type { CreateOptionValues } from './option_values.js'
 
 const execFile = promisify(execFileCb)
 
@@ -38,8 +38,7 @@ const resolveGitHubToken = async (globalConfig: {
     const cached = globalConfig.get(`users.${userId}.auth.github`) as { token?: string; user?: string } | undefined
     if (cached?.token) {
       try {
-        const octokit = new Octokit({ auth: `token ${cached.token}` })
-        await octokit.rest.users.getAuthenticated()
+        await requestGitHub<GitHubUser>(cached.token, 'GET', '/user')
         return cached.token
       } catch {
         // Token expired or invalid, fall through to re-auth
@@ -65,27 +64,16 @@ interface ApiOptions {
   userAgent: string
 }
 
-interface CreateOptions extends OptionValues {
-  prompt?: string
-  agent?: string
-  model?: string
-  name?: string
-  dir?: string
-  accountSlug?: string
-  git?: string
-  repoOwner?: string
-  download?: boolean
-  wait?: boolean
-  json?: boolean
-}
-
 const POLL_INTERVAL = 2000
 const TERMINAL_STATES = ['done', 'error', 'cancelled']
 
-const fetchAgentRunner = async (id: string, api: NetlifyAPI): Promise<AgentRunner> => {
-  const result = await api.getAgentRunner({ agent_runner_id: id })
-  return result as unknown as AgentRunner
-}
+const fetchAgentRunner = async (id: string, api: NetlifyAPI): Promise<AgentRunner> =>
+  // FIXME(@netlify/api): `getAgentRunner` response has all-optional fields and an untyped `state`
+  (await api.getAgentRunner({ agent_runner_id: id })) as AgentRunner
+
+const getSiteInfo = (api: NetlifyAPI, siteId: string) =>
+  // FIXME(@netlify/api): site responses have all-optional fields, unlike `SiteInfo`
+  api.getSite({ siteId }) as Promise<SiteInfo>
 
 const readMultilineInput = (): Promise<string> =>
   new Promise((resolve) => {
@@ -144,9 +132,8 @@ const selectRepoOwner = async (ghToken: string, repoOwnerFlag?: string): Promise
     return repoOwnerFlag
   }
 
-  const octokit = new Octokit({ auth: `token ${ghToken}` })
-  const { data: user } = await octokit.rest.users.getAuthenticated()
-  const { data: orgs } = await octokit.rest.orgs.listForAuthenticatedUser()
+  const user = await requestGitHub<GitHubUser>(ghToken, 'GET', '/user')
+  const orgs = await requestGitHub<GitHubUser[]>(ghToken, 'GET', '/user/orgs')
 
   if (orgs.length === 0) {
     return user.login
@@ -157,16 +144,10 @@ const selectRepoOwner = async (ghToken: string, repoOwnerFlag?: string): Promise
     ...orgs.map((org) => ({ name: org.login, value: org.login })),
   ]
 
-  const { owner } = await inquirer.prompt<{ owner: string }>([
-    {
-      type: 'list',
-      name: 'owner',
-      message: 'Where should the GitHub repo be created?',
-      choices,
-    },
-  ])
-
-  return owner
+  return await select({
+    message: 'Where should the GitHub repo be created?',
+    choices,
+  })
 }
 
 // TODO: Replace with api client call once the site repo endpoint is added to @netlify/open-api
@@ -227,7 +208,7 @@ const pollRepoPush = async (
   while (true) {
     await sleep(POLL_INTERVAL)
 
-    const siteData = (await api.getSite({ siteId })) as unknown as SiteInfo
+    const siteData = await getSiteInfo(api, siteId)
     const progress = siteData.git_initial_push_progress
 
     if (progress && progress.state !== lastState) {
@@ -251,7 +232,8 @@ const pollRepoPush = async (
   }
 }
 
-export const createAction = async (promptArg: string, options: CreateOptions, command: BaseCommand) => {
+// `Partial` because `sites:create --prompt` delegates here without declaring `--no-download` and `--no-wait`
+export const createAction = async (promptArg: string, options: Partial<CreateOptionValues>, command: BaseCommand) => {
   const { accounts, api, apiOpts } = command.netlify
 
   await command.authenticate()
@@ -274,7 +256,7 @@ export const createAction = async (promptArg: string, options: CreateOptions, co
   }
 
   // Resolve agent (default to claude)
-  const agent = initialAgent ?? 'claude'
+  const agent = resolveAgentAlias(initialAgent ?? 'claude')
   const agentIsValid = validateAgent(agent)
   if (agentIsValid !== true) {
     return logAndThrowError(agentIsValid)
@@ -285,18 +267,13 @@ export const createAction = async (promptArg: string, options: CreateOptions, co
   if (accountSlugFlag) {
     accountSlug = accountSlugFlag
   } else if (accounts.length > 1) {
-    const { accountSlug: selected } = await inquirer.prompt<{ accountSlug: string }>([
-      {
-        type: 'list',
-        name: 'accountSlug',
-        message: 'Team:',
-        choices: accounts.map((account) => ({
-          value: account.slug,
-          name: account.name,
-        })),
-      },
-    ])
-    accountSlug = selected
+    accountSlug = await select({
+      message: 'Team:',
+      choices: accounts.map((account) => ({
+        value: account.slug,
+        name: account.name,
+      })),
+    })
   } else {
     accountSlug = accounts[0]?.slug
   }
@@ -321,10 +298,11 @@ export const createAction = async (promptArg: string, options: CreateOptions, co
         body.name = nameAttempt.trim()
       }
 
+      // FIXME(@netlify/api): site responses have all-optional fields, unlike `SiteInfo`
       site = (await api.createSiteInTeam({
         accountSlug,
         body,
-      })) as unknown as SiteInfo
+      })) as SiteInfo
 
       stopSpinner({ spinner: siteSpinner })
       log(`${chalk.green('✓')} Project created: ${chalk.cyan(site.name)}`)
@@ -470,7 +448,7 @@ export const createAction = async (promptArg: string, options: CreateOptions, co
   // Fetch final site info for URL
   let finalSite: SiteInfo
   try {
-    finalSite = (await api.getSite({ siteId: site.id })) as unknown as SiteInfo
+    finalSite = await getSiteInfo(api, site.id)
   } catch {
     finalSite = site
   }

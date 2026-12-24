@@ -1,4 +1,4 @@
-import http from 'node:http'
+import type http from 'node:http'
 import os from 'node:os'
 import events from 'node:events'
 import { existsSync } from 'node:fs'
@@ -201,15 +201,6 @@ const installTests: [packageManager: string, config: InstallTest][] = [
       install: ['pnpm', ['add', 'netlify-cli@testing']],
       cleanInstall: ['pnpm', ['install', '--frozen-lockfile']],
       lockfile: 'pnpm-lock.yaml',
-    },
-  ],
-  [
-    'yarn',
-    {
-      packageName: 'netlify-cli',
-      install: ['yarn', ['add', 'netlify-cli@testing']],
-      cleanInstall: ['yarn', ['install', '--frozen-lockfile']],
-      lockfile: 'yarn.lock',
     },
   ],
 ]

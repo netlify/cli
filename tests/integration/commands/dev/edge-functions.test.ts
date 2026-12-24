@@ -7,7 +7,7 @@ import fetch from 'node-fetch'
 import { describe, expect, test } from 'vitest'
 
 import { withDevServer } from '../../utils/dev-server.js'
-import { FixtureTestContext, setupFixtureTests } from '../../utils/fixture.js'
+import { type FixtureTestContext, setupFixtureTests } from '../../utils/fixture.js'
 import { pause } from '../../utils/pause.js'
 import { withSiteBuilder } from '../../utils/site-builder.js'
 
@@ -282,6 +282,7 @@ describe.skipIf(isWindows)('edge functions', async () => {
         expect(res.status).toBe(200)
         expect(await res.json()).toEqual({
           data: 'hello world',
+          etag: '"5eb63bbbe01eeed093cb22bb8f5acdc3"',
           metadata: { name: 'Netlify', features: { blobs: true, functions: true } },
         })
       })

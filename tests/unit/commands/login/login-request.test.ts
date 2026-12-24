@@ -5,9 +5,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@netlify/api', () => ({
-  NetlifyAPI: vi.fn().mockImplementation(() => ({
-    createTicket: mocks.createTicket,
-  })),
+  // vitest 4 constructs mocks called with `new`, so the implementation cannot be an arrow function.
+  NetlifyAPI: vi.fn(function () {
+    return { createTicket: mocks.createTicket }
+  }),
 }))
 
 import { loginRequest } from '../../../../src/commands/login/login-request.js'
@@ -42,6 +43,14 @@ describe('loginRequest', () => {
     )
     expect(output).toContain('netlify login --check test-ticket-123')
     expect(output).toContain('After user opens the authorization URL and approves, the login will be complete.')
+  })
+
+  test('suggests the check command with npx when run through npx', async () => {
+    process.env.npm_lifecycle_event = 'npx'
+
+    await loginRequest('test message', apiOpts)
+
+    expect(stdoutOutput.join('')).toContain('After authorizing, run: npx netlify login --check test-ticket-123')
   })
 
   test('passes message to createTicket', async () => {

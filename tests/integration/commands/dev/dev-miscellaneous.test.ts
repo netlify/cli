@@ -5,7 +5,7 @@ import { platform } from 'process'
 import { fileURLToPath } from 'url'
 
 import { setProperty } from 'dot-prop'
-import execa, { ExecaError } from 'execa'
+import execa, { type ExecaError } from 'execa'
 import getAvailablePort from 'get-port'
 import jwt from 'jsonwebtoken'
 import fetch from 'node-fetch'
@@ -22,6 +22,9 @@ import { withSiteBuilder, type SiteBuilder } from '../../utils/site-builder.js'
 import { normalize } from '../../utils/snapshots.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+// Edge function handlers are serialized and run in Deno.
+declare const Deno: { env: { toObject(): Record<string, string> } }
 
 const JWT_EXPIRY = 1_893_456_000
 const getToken = async ({
@@ -191,7 +194,7 @@ describe.concurrent('commands/dev-miscellaneous', () => {
         await fetch(`${url}/.netlify/functions/hello-background`)
 
         const output = outputBuffer.toString()
-        const context = JSON.parse(output.match(/__CLIENT_CONTEXT__START__(.*)__CLIENT_CONTEXT__END__/)?.[1] ?? '""')
+        const context = JSON.parse(/__CLIENT_CONTEXT__START__(.*)__CLIENT_CONTEXT__END__/.exec(output)?.[1] ?? '""')
         t.expect(context).toHaveProperty('clientContext', {})
         t.expect(context).toHaveProperty('identity', null)
       })
@@ -244,7 +247,7 @@ describe.concurrent('commands/dev-miscellaneous', () => {
     await withSiteBuilder(t, async (builder) => {
       setupRoleBasedRedirectsSite(builder)
       await builder.build()
-      await t.expect(validateRoleBasedRedirectsSite({ builder, t })).resolves.not.toThrowError()
+      await t.expect(validateRoleBasedRedirectsSite({ builder, t })).resolves.not.toThrow()
     })
   })
 
@@ -261,7 +264,7 @@ describe.concurrent('commands/dev-miscellaneous', () => {
         },
       })
       await builder.build()
-      await t.expect(validateRoleBasedRedirectsSite({ builder, t, jwtSecret, jwtRolePath })).resolves.not.toThrowError()
+      await t.expect(validateRoleBasedRedirectsSite({ builder, t, jwtSecret, jwtRolePath })).resolves.not.toThrow()
     })
   })
 
@@ -1211,9 +1214,7 @@ describe.concurrent('commands/dev-miscellaneous', () => {
         })
         .withEdgeFunction({
           handler: async () => {
-            // @ts-expect-error TS(2304) FIXME: Cannot find name 'Deno'.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-            const fromDenoGlobal = Deno.env.toObject() as Record<string, string>
+            const fromDenoGlobal = Deno.env.toObject()
             const fromNetlifyGlobal = Netlify.env.toObject()
 
             return new Response(JSON.stringify({ fromDenoGlobal, fromNetlifyGlobal }))

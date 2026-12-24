@@ -24,9 +24,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   }
 })
 
-vi.mock('inquirer', () => ({
-  default: { prompt: vi.fn() },
-}))
+vi.mock('@inquirer/prompts')
 
 vi.mock('../../../../src/utils/command-helpers.js', async () => ({
   ...(await vi.importActual('../../../../src/utils/command-helpers.js')),
@@ -47,7 +45,7 @@ vi.stubGlobal('fetch', mockFetch)
 
 import { resolve } from 'path'
 
-import inquirer from 'inquirer'
+import { confirm } from '@inquirer/prompts'
 import { migrationPull } from '../../../../src/commands/database/db-migration-pull.js'
 
 interface SampleMigration {
@@ -137,20 +135,20 @@ describe('migrationPull', () => {
   test('throws when project is not linked', async () => {
     const command = createMockCommand({ siteId: null })
 
-    await expect(migrationPull({}, command)).rejects.toThrow('must be linked')
+    await expect(migrationPull({ force: false }, command)).rejects.toThrow('must be linked')
   })
 
   test('throws when not logged in', async () => {
     const command = createMockCommand({ accessToken: null })
 
-    await expect(migrationPull({}, command)).rejects.toThrow('must be logged in')
+    await expect(migrationPull({ force: false }, command)).rejects.toThrow('must be logged in')
   })
 
   test('fetches migrations from the correct API endpoint', async () => {
     mockFetchResponse(sampleMigrations)
-    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ confirmed: true })
+    vi.mocked(confirm).mockResolvedValueOnce(true)
 
-    await migrationPull({}, createMockCommand())
+    await migrationPull({ force: false }, createMockCommand())
 
     const calledUrl = mockFetch.mock.calls[0][0] as URL
     expect(calledUrl.toString()).toBe(
@@ -234,7 +232,7 @@ describe('migrationPull', () => {
   test('logs message and exits when no migrations exist in production', async () => {
     mockFetchResponse([])
 
-    await migrationPull({}, createMockCommand())
+    await migrationPull({ force: false }, createMockCommand())
 
     expect(logMessages[0]).toContain('No migrations found for production')
     expect(mockRm).not.toHaveBeenCalled()
@@ -243,18 +241,18 @@ describe('migrationPull', () => {
   test('outputs json when no migrations and --json flag is set', async () => {
     mockFetchResponse([])
 
-    await migrationPull({ json: true }, createMockCommand())
+    await migrationPull({ force: false, json: true }, createMockCommand())
 
     expect(jsonMessages[0]).toEqual({ migrations_pulled: 0, branch: 'production' })
   })
 
   test('prompts for confirmation before overwriting', async () => {
     mockFetchResponse(sampleMigrations)
-    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ confirmed: false })
+    vi.mocked(confirm).mockResolvedValueOnce(false)
 
-    await migrationPull({}, createMockCommand())
+    await migrationPull({ force: false }, createMockCommand())
 
-    expect(inquirer.prompt).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledOnce()
     expect(mockRm).not.toHaveBeenCalled()
     expect(logMessages).toContain('Pull cancelled.')
   })
@@ -264,17 +262,17 @@ describe('migrationPull', () => {
 
     await migrationPull({ force: true }, createMockCommand())
 
-    expect(inquirer.prompt).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
     expect(mockRm).toHaveBeenCalled()
   })
 
   test('removes existing migrations directory and writes fetched migrations', async () => {
     mockFetchResponse(sampleMigrations)
-    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ confirmed: true })
+    vi.mocked(confirm).mockResolvedValueOnce(true)
 
     const migrationsPath = '/project/netlify/database/migrations'
     const resolved = resolve(migrationsPath)
-    await migrationPull({}, createMockCommand({ migrationsPath }))
+    await migrationPull({ force: false }, createMockCommand({ migrationsPath }))
 
     expect(mockRm).toHaveBeenCalledWith(resolved, { recursive: true, force: true })
 
@@ -295,9 +293,9 @@ describe('migrationPull', () => {
 
   test('logs pulled migration names', async () => {
     mockFetchResponse(sampleMigrations)
-    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ confirmed: true })
+    vi.mocked(confirm).mockResolvedValueOnce(true)
 
-    await migrationPull({}, createMockCommand())
+    await migrationPull({ force: false }, createMockCommand())
 
     expect(logMessages[0]).toContain('Pulled 2 migrations from production')
     expect(logMessages[1]).toContain('0001_create-users')

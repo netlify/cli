@@ -1,12 +1,11 @@
-import { Mock, afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { type Mock, afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import BaseCommand from '../../../../src/commands/base-command.js'
 import { createLogsCommand } from '../../../../src/commands/logs/index.js'
 import { LOG_LEVELS } from '../../../../src/commands/logs/log-levels.js'
 import { log } from '../../../../src/utils/command-helpers.js'
 import { getWebSocket } from '../../../../src/utils/websockets/index.js'
-import { startMockApi } from '../../utils/mock-api-vitest.js'
-import { getEnvironmentVariables } from '../../utils/mock-api.js'
+import { getEnvironmentVariables, startMockApi } from '../../utils/mock-api.js'
 
 vi.mock('../../../../src/utils/websockets/index.js', () => ({
   getWebSocket: vi.fn(),
@@ -282,6 +281,63 @@ describe('logs command', () => {
       await program.parseAsync(['', '', 'logs', '--source', 'functions', '--follow'])
 
       expect(spyWebsocket).toHaveBeenCalledOnce()
+    })
+
+    test('sends no scope for functions of the published deploy', async () => {
+      const { apiUrl } = await startMockApi({ routes })
+      const spyWebsocket = getWebSocket as unknown as Mock
+      const spyOn = vi.fn()
+      const spySend = vi.fn()
+      spyWebsocket.mockReturnValue({ on: spyOn, send: spySend })
+
+      const env = getEnvironmentVariables({ apiUrl })
+      Object.assign(process.env, env)
+
+      await program.parseAsync(['', '', 'logs', '--source', 'functions', '--follow'])
+
+      const openCallback = spyOn.mock.calls.find((args) => args[0] === 'open') as [string, () => void] | undefined
+      openCallback?.[1]()
+
+      expect(JSON.parse(spySend.mock.calls[0][0] as string)).toEqual({
+        function_id: 'function-id',
+        site_id: 'site_id',
+        access_token: env.NETLIFY_AUTH_TOKEN,
+        account_id: 'account',
+      })
+    })
+
+    test('sends the deploy as the scope for functions of a specific deploy', async () => {
+      const deployId = '507f1f77bcf86cd799439011'
+      const { apiUrl } = await startMockApi({
+        routes: [
+          ...routes,
+          {
+            path: `sites/site_id/deploys/${deployId}`,
+            response: {
+              id: deployId,
+              state: 'ready',
+              available_functions: [{ n: 'cool-function', a: 'account', oid: 'deploy-fn-oid' }],
+            },
+          },
+        ],
+      })
+      const spyWebsocket = getWebSocket as unknown as Mock
+      const spyOn = vi.fn()
+      const spySend = vi.fn()
+      spyWebsocket.mockReturnValue({ on: spyOn, send: spySend })
+
+      const env = getEnvironmentVariables({ apiUrl })
+      Object.assign(process.env, env)
+
+      await program.parseAsync(['', '', 'logs', '--source', 'functions', '--follow', '--deploy-id', deployId])
+
+      const openCallback = spyOn.mock.calls.find((args) => args[0] === 'open') as [string, () => void] | undefined
+      openCallback?.[1]()
+
+      expect(JSON.parse(spySend.mock.calls[0][0] as string)).toMatchObject({
+        function_id: 'deploy-fn-oid',
+        scope: `deploy:${deployId}`,
+      })
     })
 
     test('errors when --follow is used with --since', async () => {

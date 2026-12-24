@@ -11,7 +11,7 @@ const getSite = vi.fn()
 
 const command = { netlify: { api: { getSite } } } as unknown as BaseCommand
 
-const runApi = async (data: string) => apiCommand('getSite', { data }, command)
+const runApi = async (data: string) => apiCommand('getSite', { data, list: false }, command)
 
 const captureError = async (data: string): Promise<Error> => {
   try {
@@ -28,7 +28,7 @@ describe('apiCommand --data parsing', () => {
   })
 
   test('rejects key=value input with an error naming --data', async () => {
-    await expect(runApi('site_id=123')).rejects.toThrowError(/--data/)
+    await expect(runApi('site_id=123')).rejects.toThrow(/--data/)
     expect(getSite).not.toHaveBeenCalled()
   })
 

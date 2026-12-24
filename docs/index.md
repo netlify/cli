@@ -33,8 +33,13 @@ Manage Netlify AI agent tasks
 
 | Subcommand | description  |
 |:--------------------------- |:-----|
+| [`agents:answer`](/commands/agents#agentsanswer) | Answer the questions an agent is waiting on  |
 | [`agents:create`](/commands/agents#agentscreate) | Create and run a new agent task on your site  |
+| [`agents:diff`](/commands/agents#agentsdiff) | Print the changes an agent run made as a patch  |
+| [`agents:follow-up`](/commands/agents#agentsfollow-up) | Send an agent run more work  |
 | [`agents:list`](/commands/agents#agentslist) | List agent tasks for the current site  |
+| [`agents:logs`](/commands/agents#agentslogs) | Show what the agent did, command by command  |
+| [`agents:resume`](/commands/agents#agentsresume) | Continue an agent run’s conversation with your local agent  |
 | [`agents:show`](/commands/agents#agentsshow) | Show details of a specific agent task  |
 | [`agents:stop`](/commands/agents#agentsstop) | Stop a running agent task  |
 
@@ -79,6 +84,10 @@ Generate shell completion script
 ### [create](/commands/create)
 
 Create a new Netlify project using an AI agent
+
+### [curl](/commands/curl)
+
+Run curl (https://curl.se/) with access to projects behind Netlify team login protection
 
 ### [database](/commands/database)
 
@@ -233,14 +242,8 @@ The CLI also recognizes markers that agent products set on their own, such as `A
 
 A program that runs `netlify login` on a user’s behalf can set `NETLIFY_LOGIN_SOURCE` so a sign-up is credited to it rather than to the CLI. The only recognized value is `mcp`, which the Netlify MCP server sets. Any other value is ignored and the login URL keeps `utm_source=cli`.
 
-### Telemetry
+## Telemetry
 
-When telemetry is enabled, each CLI telemetry event includes the detected agent:
+The CLI sends usage telemetry and error reports to `cli.netlify.com`. Usage telemetry covers which commands run, their flags with sensitive values masked, the CLI and Node.js versions, the detected framework and package manager, the AI agent running the CLI, the CI platform, and where the auth token is stored (never the token itself).
 
-- `agent`: the recognized name, or `other`
-- `agent_source`: the name of the environment variable that identified the agent
-- `agent_version`: the version, when the agent provides one
-- `agent_markers`: every detected agent name, when markers from more than one agent are present
-- `agent_other_value`: the sanitized value, when `agent` is `other`
-
-No agent fields are sent when no agent is detected. Telemetry isn't sent in CI, or at all after you run `netlify --telemetry-disable`.
+To disable telemetry, run `netlify --telemetry-disable`, or set `NETLIFY_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1`. The environment variables also disable error reporting, and are the most reliable option in CI, where the setting saved by `--telemetry-disable` may not persist between runs.

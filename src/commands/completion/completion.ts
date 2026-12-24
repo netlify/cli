@@ -2,9 +2,8 @@ import fs from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import inquirer from 'inquirer'
+import { confirm } from '@inquirer/prompts'
 
-import type { OptionValues } from 'commander'
 import { install, uninstall } from '@pnpm/tabtab'
 
 import { generateAutocompletion } from '../../lib/completion/index.js'
@@ -17,10 +16,11 @@ import {
   AUTOLOAD_COMPINIT,
 } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
+import type { CompletionInstallOptionValues, CompletionUninstallOptionValues } from './option_values.js'
 
 const completer = join(dirname(fileURLToPath(import.meta.url)), '../../lib/completion/script.js')
 
-export const completionGenerate = async (_options: OptionValues, command: BaseCommand) => {
+export const completionGenerate = async (_options: CompletionInstallOptionValues, command: BaseCommand) => {
   const { parent } = command
 
   if (!parent) {
@@ -56,14 +56,10 @@ export const completionGenerate = async (_options: OptionValues, command: BaseCo
   ) {
     log(`To enable Tabtab autocompletion with zsh, the following line may need to be added to your ~/.zshrc:`)
     log(chalk.bold.cyan(`\n${AUTOLOAD_COMPINIT}\n`))
-    const { compinitAdded } = await inquirer.prompt([
-      {
-        type: 'confirm',
-        name: 'compinitAdded',
-        message: `Would you like to add it?`,
-        default: true,
-      },
-    ])
+    const compinitAdded = await confirm({
+      message: `Would you like to add it?`,
+      default: true,
+    })
     if (compinitAdded) {
       fs.readFile(zshConfigFilepath, 'utf8', (_err, data) => {
         const updatedZshFile = AUTOLOAD_COMPINIT + '\n' + data
@@ -86,7 +82,7 @@ export const completionGenerate = async (_options: OptionValues, command: BaseCo
   }
 }
 
-export const completionUninstall = async (_options: OptionValues, command: BaseCommand) => {
+export const completionUninstall = async (_options: CompletionUninstallOptionValues, command: BaseCommand) => {
   if (!command.parent) {
     return logAndThrowError(`There has been an error deleting the completion script.`)
   }

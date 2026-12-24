@@ -7,7 +7,7 @@ import type { Declaration, EdgeFunction, FunctionConfig, Manifest, ModuleGraph }
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
 import { watchDebounced } from '@netlify/dev-utils'
 
-import BaseCommand from '../../commands/base-command.js'
+import type BaseCommand from '../../commands/base-command.js'
 import {
   NETLIFYDEVERR,
   NETLIFYDEVLOG,
@@ -16,7 +16,6 @@ import {
   chalk,
   log,
   warn,
-  isNodeError,
   type NormalizedCachedConfigConfig,
 } from '../../utils/command-helpers.js'
 import type { FeatureFlags } from '../../utils/feature-flags.js'
@@ -42,8 +41,8 @@ interface EdgeFunctionsRegistryOptions {
   bundler: typeof import('@netlify/edge-bundler')
   command: BaseCommand
   config: NormalizedCachedConfigConfig
-  configPath: string
-  debug: boolean
+  configPath?: string | undefined
+  debug: boolean | undefined
   env: Record<string, { sources: string[]; value: string }>
   featureFlags: FeatureFlags
   getUpdatedConfig: () => Promise<NormalizedCachedConfigConfig>
@@ -120,7 +119,7 @@ export class EdgeFunctionsRegistryImpl implements EdgeFunctionsRegistry {
   /** @internal Exposed for testing - not part of the public EdgeFunctionsRegistry interface */
   public buildPromise: Promise<{ warnings: Record<string, string[]> }> | null = null
   private bundler: typeof import('@netlify/edge-bundler')
-  private configPath: string
+  private configPath: string | undefined
   private importMapFromTOML?: string
   private declarationsFromDeployConfig: Declaration[] = []
   private declarationsFromTOML: Declaration[]
@@ -389,7 +388,6 @@ export class EdgeFunctionsRegistryImpl implements EdgeFunctionsRegistry {
       if (
         variable.sources.includes('ui') ||
         variable.sources.includes('account') ||
-        variable.sources.includes('addons') ||
         variable.sources.includes('internal') ||
         variable.sources.some((source) => source.startsWith('.env'))
       ) {
@@ -436,7 +434,7 @@ export class EdgeFunctionsRegistryImpl implements EdgeFunctionsRegistry {
         })
       }
     } catch (error) {
-      if (isNodeError(error)) {
+      if (error instanceof Error) {
         this.logEvent('buildError', { buildError: error })
       }
     }

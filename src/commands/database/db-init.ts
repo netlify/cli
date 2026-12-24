@@ -3,12 +3,12 @@ import { mkdir, readdir, writeFile } from 'fs/promises'
 import { join } from 'path'
 
 import { applyMigrations } from '@netlify/dev'
-import inquirer from 'inquirer'
+import { confirm, select } from '@inquirer/prompts'
 
 import { chalk, log, netlifyCommand } from '../../utils/command-helpers.js'
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import { generateNextPrefix } from './db-migration-new.js'
 import { connectRawClient, describeError } from './util/db-connection.js'
 import {
@@ -27,10 +27,7 @@ import { relativeToProject } from './util/paths.js'
 import { PgClientExecutor } from './util/pg-client-executor.js'
 import { formatQueryResult } from './util/psql-formatter.js'
 import { spawnAsync } from './util/spawn-async.js'
-
-export interface DatabaseInitOptions {
-  yes?: boolean
-}
+import type { DbInitOptionValues } from './option_values.js'
 
 const NETLIFY_DATABASE_PACKAGE = '@netlify/database'
 const DRIZZLE_ORM_PACKAGE = 'drizzle-orm'
@@ -54,17 +51,10 @@ const success = (text: string): void => {
 
 const carefullyWriteFile = async (filePath: string, data: string, projectRoot: string) => {
   if (existsSync(filePath)) {
-    type Answers = {
-      overwrite: boolean
-    }
-    const answers = await inquirer.prompt<Answers>([
-      {
-        type: 'confirm',
-        name: 'overwrite',
-        message: `Overwrite existing file .${filePath.replace(projectRoot, '')}?`,
-      },
-    ])
-    if (answers.overwrite) {
+    const overwrite = await confirm({
+      message: `Overwrite existing file .${filePath.replace(projectRoot, '')}?`,
+    })
+    if (overwrite) {
       await writeFile(filePath, data)
     }
   } else {
@@ -87,20 +77,14 @@ const promptForQueryStyle = async (interactive: boolean): Promise<QueryStyle> =>
   }
 
   log('')
-  const { queryStyle } = await inquirer.prompt<{ queryStyle: QueryStyle }>([
-    {
-      type: 'list',
-      name: 'queryStyle',
-      message: 'What is your preferred style?',
-      default: 'drizzle',
-      choices: [
-        { name: 'Drizzle ORM (recommended)', value: 'drizzle' },
-        { name: 'Direct SQL', value: 'raw' },
-      ],
-    },
-  ])
-
-  return queryStyle
+  return await select<QueryStyle>({
+    message: 'What is your preferred style?',
+    default: 'drizzle',
+    choices: [
+      { name: 'Drizzle ORM (recommended)', value: 'drizzle' },
+      { name: 'Direct SQL', value: 'raw' },
+    ],
+  })
 }
 
 const promptForStarter = async (interactive: boolean): Promise<boolean> => {
@@ -113,15 +97,10 @@ const promptForStarter = async (interactive: boolean): Promise<boolean> => {
   log('and then query it. Alternatively, you can do this yourself at any time.')
 
   log('')
-  const { answer } = await inquirer.prompt<{ answer: boolean }>([
-    {
-      type: 'confirm',
-      name: 'answer',
-      message: 'Do you want to create sample data?',
-      default: true,
-    },
-  ])
-  return answer
+  return await confirm({
+    message: 'Do you want to create sample data?',
+    default: true,
+  })
 }
 
 const installDependencies = async (
@@ -318,12 +297,12 @@ const printNextSteps = (orm: QueryStyle, withStarter: boolean): void => {
   log(`To explore more of Netlify Database, visit ${chalk.cyan(DOCS_URL)}.`)
 }
 
-export const initDatabase = async (options: DatabaseInitOptions, command: BaseCommand) => {
+export const initDatabase = async (options: DbInitOptionValues, command: BaseCommand) => {
   const projectRoot = command.netlify.site.root ?? command.project.root ?? command.project.baseDirectory
   if (!projectRoot) {
     throw new Error('Could not determine the project root directory.')
   }
-  const yes = options.yes ?? false
+  const yes = options.yes
   const interactive = isInteractive() && !yes
   const pm = getPackageManager(command)
 

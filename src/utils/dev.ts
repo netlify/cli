@@ -6,19 +6,16 @@ import { isEmpty } from './object-utilities.js'
 
 import { supportsBackgroundFunctions } from '../lib/account.js'
 
-import { NETLIFYDEVLOG, chalk, logAndThrowError, log, warn, APIError } from './command-helpers.js'
+import { NETLIFYDEVLOG, chalk, logAndThrowError, log, warn, type APIError } from './command-helpers.js'
 import { loadDotEnvFiles } from './dot-env.js'
+import type { DevConfig } from '../commands/dev/types.js'
 import type { EnvironmentVariables, SiteInfo } from './types.js'
 
 // Possible sources of environment variables. For the purpose of printing log messages only. Order does not matter.
-const ENV_VAR_SOURCES = {
+const ENV_VAR_SOURCES: Partial<Record<string, { name: string; printFn: (text: string) => string }>> = {
   account: {
     name: 'shared',
     printFn: chalk.magenta,
-  },
-  addons: {
-    name: 'addon',
-    printFn: chalk.yellow,
   },
   configFile: {
     name: 'netlify.toml file',
@@ -41,8 +38,7 @@ const ENV_VAR_SOURCES = {
 const ERROR_CALL_TO_ACTION =
   "Double-check your login status with 'netlify status' or contact support with details of your error."
 
-// @ts-expect-error TS(7031) FIXME: Binding element 'site' implicitly has an 'any' typ... Remove this comment to see the full error message
-const validateSiteInfo = ({ site, siteInfo }) => {
+const validateSiteInfo = ({ site, siteInfo }: { site: { id?: string }; siteInfo: SiteInfo }) => {
   if (isEmpty(siteInfo)) {
     return logAndThrowError(
       `Failed to retrieve project information for project ${chalk.yellow(site.id)}. ${ERROR_CALL_TO_ACTION}`,
@@ -78,31 +74,6 @@ const getAccounts = async ({ api }: { api: NetlifyAPI }) => {
   }
 }
 
-// @ts-expect-error TS(7031) FIXME: Binding element 'api' implicitly has an 'any' type... Remove this comment to see the full error message
-const getAddons = async ({ api, site }) => {
-  try {
-    const addons = await api.listServiceInstancesForSite({ siteId: site.id })
-    return addons
-  } catch (error_) {
-    return logAndThrowError(
-      `Failed retrieving addons for site ${chalk.yellow(site.id)}: ${
-        (error_ as APIError).message
-      }. ${ERROR_CALL_TO_ACTION}`,
-    )
-  }
-}
-
-// @ts-expect-error TS(7031) FIXME: Binding element 'addons' implicitly has an 'any' t... Remove this comment to see the full error message
-const getAddonsInformation = ({ addons, siteInfo }) => {
-  const urls = Object.fromEntries(
-    // @ts-expect-error TS(7006) FIXME: Parameter 'addon' implicitly has an 'any' type.
-    addons.map((addon) => [addon.service_slug, `${siteInfo.ssl_url}${addon.service_path}`]),
-  )
-  // @ts-expect-error TS(7006) FIXME: Parameter 'addon' implicitly has an 'any' type.
-  const env = Object.assign({}, ...addons.map((addon) => addon.env))
-  return { urls, env }
-}
-
 const getSiteAccount = ({ accounts, siteInfo }: { accounts: Account[]; siteInfo: SiteInfo }): Account | undefined => {
   const siteAccount = accounts.find((account) => account.slug === siteInfo.account_slug)
   if (!siteAccount) {
@@ -120,13 +91,12 @@ const BACKGROUND_FUNCTION_TIMEOUT = 900
 
 interface GetSiteInformationOptions {
   api: NetlifyAPI
-  offline: boolean
+  offline: boolean | undefined
   site: { id?: string }
   siteInfo: SiteInfo
 }
 
 export interface SiteInformationResult {
-  addonsUrls: Record<string, string>
   siteUrl: string
   accountId?: string
   capabilities: {
@@ -147,13 +117,11 @@ export const getSiteInformation = async ({
 }: GetSiteInformationOptions): Promise<SiteInformationResult> => {
   if (site.id && !offline) {
     validateSiteInfo({ site, siteInfo })
-    const [accounts, addons] = await Promise.all([getAccounts({ api }), getAddons({ api, site })])
+    const accounts = await getAccounts({ api })
 
-    const { urls: addonsUrls } = getAddonsInformation({ siteInfo, addons })
     const account = getSiteAccount({ siteInfo, accounts })
 
     return {
-      addonsUrls,
       siteUrl: siteInfo.ssl_url,
       accountId: account?.id,
       capabilities: {
@@ -169,7 +137,6 @@ export const getSiteInformation = async ({
 
   // best defaults we can have without retrieving site information
   return {
-    addonsUrls: {},
     siteUrl: '',
     capabilities: {
       aiGatewayDisabled: false,
@@ -181,23 +148,25 @@ export const getSiteInformation = async ({
   }
 }
 
-// @ts-expect-error TS(7006) FIXME: Parameter 'source' implicitly has an 'any' type.
-const getEnvSourceName = (source) => {
-  // @ts-expect-error TS(7053) FIXME: Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+const getEnvSourceName = (source: string) => {
   const { name = source, printFn = chalk.green } = ENV_VAR_SOURCES[source] || {}
 
   return printFn(name)
 }
 
-/**
- * @param {{devConfig: any, env: Record<string, { sources: string[], value: string}>, site: any}} param0
- */
-// @ts-expect-error TS(7031) FIXME: Binding element 'devConfig' implicitly has an 'any... Remove this comment to see the full error message
-export const getDotEnvVariables = async ({ devConfig, env, site }): Promise<EnvironmentVariables> => {
-  const dotEnvFiles = await loadDotEnvFiles({ envFiles: devConfig.envFiles, projectDir: site.root })
-  // @ts-expect-error TS(2339) FIXME: Property 'env' does not exist on type '{ warning: ... Remove this comment to see the full error message
+export const getDotEnvVariables = async ({
+  devConfig,
+  env,
+  site,
+}: {
+  devConfig: Partial<DevConfig>
+  env: EnvironmentVariables
+  site: { root?: string }
+}): Promise<EnvironmentVariables> => {
+  // FIXME: `NetlifySite.root` is typed optional but `BaseCommand` always sets it
+  const dotEnvFiles = await loadDotEnvFiles({ envFiles: devConfig.envFiles, projectDir: site.root as string })
   dotEnvFiles.forEach(({ env: fileEnv, file }) => {
-    const newSourceName = `${file} file`
+    const newSourceName = `${file} file` as const
 
     Object.keys(fileEnv).forEach((key) => {
       const sources = key in env ? [newSourceName, ...env[key].sources] : [newSourceName]
@@ -272,8 +241,7 @@ export const acquirePort = async ({
   return acquiredPort
 }
 
-// @ts-expect-error TS(7006) FIXME: Parameter 'fn' implicitly has an 'any' type.
-export const processOnExit = (fn) => {
+export const processOnExit = (fn: (...args: unknown[]) => void) => {
   const signals = ['SIGINT', 'SIGTERM', 'SIGQUIT', 'SIGHUP', 'exit']
   signals.forEach((signal) => {
     process.on(signal, fn)

@@ -1,19 +1,19 @@
 import assert from 'node:assert'
 
-import inquirer from 'inquirer'
+import { input, select } from '@inquirer/prompts'
 import { isEmpty } from '../../utils/object-utilities.js'
 import type { NetlifyAPI } from '@netlify/api'
 
 import { listSites } from '../../lib/api.js'
 import { startSpinner } from '../../lib/spinner.js'
-import { chalk, logAndThrowError, exit, log, APIError, netlifyCommand } from '../../utils/command-helpers.js'
+import { chalk, logAndThrowError, exit, log, netlifyCommand, type APIError } from '../../utils/command-helpers.js'
 import { ensureNetlifyIgnore } from '../../utils/gitignore.js'
 import getRepoData from '../../utils/get-repo-data.js'
 import { matchesRepoUrl } from '../../utils/match-repo-url.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
 import { track } from '../../utils/telemetry/index.js'
 import type { SiteInfo } from '../../utils/types.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import type { LinkOptionValues } from './option_values.js'
 
 const findSiteByRepoUrl = async (api: NetlifyAPI, repoUrl: string): Promise<SiteInfo> => {
@@ -63,21 +63,23 @@ To search for projects:
     return firstSite
   }
 
-  spinner.warn({ text: `Found ${matchingSites.length} projects connected to ${repoUrl}` })
+  spinner.warn({ text: `Found ${matchingSites.length.toString()} projects connected to ${repoUrl}` })
 
-  const { selectedSite } = await inquirer.prompt<{
-    selectedSite: SiteInfo | undefined
-  }>([
-    {
-      type: 'list',
-      name: 'selectedSite',
-      message: 'Which project do you want to link?',
-      choices: matchingSites.map((matchingSite) => ({
-        name: `${matchingSite.name} - ${matchingSite.ssl_url}`,
-        value: matchingSite,
-      })),
-    },
-  ])
+  if (!isInteractive() && process.env.TESTING_PROMPTS !== 'true') {
+    return logAndThrowError(`More than one project is connected to ${repoUrl}. Link the one you want by ID:
+
+${matchingSites
+  .map(({ id, name }) => `  ${chalk.cyanBright(`${netlifyCommand()} link --id ${id}`)}  ${name}`)
+  .join('\n')}`)
+  }
+
+  const selectedSite = await select<SiteInfo | undefined>({
+    message: 'Which project do you want to link?',
+    choices: matchingSites.map((matchingSite) => ({
+      name: `${matchingSite.name} - ${matchingSite.ssl_url}`,
+      value: matchingSite,
+    })),
+  })
 
   if (!selectedSite) {
     return logAndThrowError('No project selected')
@@ -109,14 +111,10 @@ const linkPrompt = async (command: BaseCommand, options: LinkOptionValues): Prom
   log()
   log(`${chalk.cyanBright(`${netlifyCommand()} link`)} will connect this folder to a project on Netlify`)
   log()
-  const { linkType } = await inquirer.prompt<{ linkType: string | undefined }>([
-    {
-      type: 'list',
-      name: 'linkType',
-      message: 'How do you want to link this folder to a project?',
-      choices: linkChoices,
-    },
-  ])
+  const linkType = await select<string | undefined>({
+    message: 'How do you want to link this folder to a project?',
+    choices: linkChoices,
+  })
 
   let kind
   switch (linkType) {
@@ -130,13 +128,9 @@ const linkPrompt = async (command: BaseCommand, options: LinkOptionValues): Prom
     }
     case SITE_NAME_PROMPT: {
       kind = 'byName'
-      const { searchTerm } = await inquirer.prompt<{ searchTerm: string }>([
-        {
-          type: 'input',
-          name: 'searchTerm',
-          message: 'Enter the project name (or just part of it):',
-        },
-      ])
+      const searchTerm = await input({
+        message: 'Enter the project name (or just part of it):',
+      })
       log(`Looking for projects with names containing '${searchTerm}'...`)
       log()
 
@@ -169,17 +163,10 @@ To create a new project:
 
       if (matchingSites.length > 1) {
         log(`Found ${matchingSites.length} matching projects!`)
-        const { selectedSite } = await inquirer.prompt<{
-          selectedSite: SiteInfo | undefined
-        }>([
-          {
-            type: 'list',
-            name: 'selectedSite',
-            message: 'Which project do you want to link?',
-            paginated: true,
-            choices: matchingSites.map((matchingSite) => ({ name: matchingSite.name, value: matchingSite })),
-          },
-        ])
+        const selectedSite = await select<SiteInfo | undefined>({
+          message: 'Which project do you want to link?',
+          choices: matchingSites.map((matchingSite) => ({ name: matchingSite.name, value: matchingSite })),
+        })
         if (!selectedSite) {
           return logAndThrowError('No project selected')
         }
@@ -210,15 +197,10 @@ To create a new project:
         )
       }
 
-      const { selectedSite } = await inquirer.prompt<{ selectedSite: SiteInfo | undefined }>([
-        {
-          type: 'list',
-          name: 'selectedSite',
-          message: 'Which project do you want to link?',
-          paginated: true,
-          choices: sites.map((matchingSite) => ({ name: matchingSite.name, value: matchingSite })),
-        },
-      ])
+      const selectedSite = await select<SiteInfo | undefined>({
+        message: 'Which project do you want to link?',
+        choices: sites.map((matchingSite) => ({ name: matchingSite.name, value: matchingSite })),
+      })
       if (!selectedSite) {
         return logAndThrowError('No project selected')
       }
@@ -227,13 +209,9 @@ To create a new project:
     }
     case SITE_ID_PROMPT: {
       kind = 'bySiteId'
-      const { siteId } = await inquirer.prompt<{ siteId: string }>([
-        {
-          type: 'input',
-          name: 'siteId',
-          message: 'What is the project ID?',
-        },
-      ])
+      const siteId = await input({
+        message: 'What is the project ID?',
+      })
 
       try {
         site = await api.getSite({ siteId })
@@ -270,7 +248,7 @@ To create a new project:
   log()
   log(`You can now run other \`netlify\` cli commands in this directory`)
 
-  // FIXME(serhalp): Mismatch between hardcoded `SiteInfo` and generated Netlify API types.
+  // FIXME(@netlify/api): `getSite` response type doesn't match the hand-written `SiteInfo`
   return site as SiteInfo
 }
 
@@ -307,7 +285,7 @@ export const link = async (options: LinkOptionValues, command: BaseCommand) => {
     log(`To unlink this project, run: ${chalk.cyanBright(`${netlifyCommand()} unlink`)}`)
   } else if (options.id) {
     try {
-      // @ts-expect-error FIXME(serhalp): Mismatch between hardcoded `SiteInfo` and new generated Netlify API types.
+      // @ts-expect-error FIXME(@netlify/api): `getSite` response type doesn't match the hand-written `SiteInfo`
       newSiteData = await api.getSite({ site_id: options.id })
     } catch (error_) {
       if ((error_ as APIError).status === 404) {
@@ -360,7 +338,7 @@ To link by project ID:
     log(`${chalk.green('✔')} Linked to ${matchingSiteData.name}`)
 
     await track('sites_linked', {
-      siteId: (matchingSiteData && matchingSiteData.id) || siteId,
+      siteId: matchingSiteData.id || siteId,
       linkType: 'manual',
       kind: 'byName',
     })

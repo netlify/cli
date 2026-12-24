@@ -4,7 +4,7 @@
 //
 
 // Usage:
-// const { flags, raw } = this.parse(addonsCreateCommand)
+// const { flags, raw } = this.parse(someCommand)
 // // flags = {}
 // const rawFlags = parseRawFlags(raw)
 // // rawFlags = {stuff: yay!}
@@ -35,7 +35,7 @@ export const aggressiveJSONParse = function (value: string): unknown {
   if (value === 'false') {
     return false
   }
-  let parsed
+  let parsed: unknown
   try {
     parsed = JSON.parse(value)
   } catch {

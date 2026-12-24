@@ -1,6 +1,7 @@
 import type { NetlifyAPI } from '@netlify/api'
 
 import { getWebSocket } from '../../../utils/websockets/index.js'
+import { SOCKETEER_URL } from '../../../utils/socketeer.js'
 import type { LogEntry } from '../log-api.js'
 
 interface DeployLogMessage {
@@ -58,7 +59,7 @@ export const fetchDeployHistoricalLogs = async ({
   to: number
 }): Promise<LogEntry[]> => {
   const collected: { entry: LogEntry; hasTimestamp: boolean }[] = []
-  const ws = getWebSocket('wss://socketeer.services.netlify.com/build/logs')
+  const ws = getWebSocket(`${SOCKETEER_URL}/build/logs`)
 
   await new Promise<void>((resolve, reject) => {
     let settled = false
@@ -127,7 +128,7 @@ export const streamDeploy = (
   onClose: () => void,
   { closeWhenIdleMs }: { closeWhenIdleMs?: number } = {},
 ): (() => void) => {
-  const ws = getWebSocket('wss://socketeer.services.netlify.com/build/logs')
+  const ws = getWebSocket(`${SOCKETEER_URL}/build/logs`)
 
   let closeTimer: ReturnType<typeof setTimeout> | undefined
   const scheduleClose = (ms: number) => {
@@ -182,24 +183,24 @@ export const streamDeploy = (
 }
 
 export const findCurrentBuildingDeploy = async (client: NetlifyAPI, siteId: string): Promise<string | undefined> => {
-  const deploys = (await client.listSiteDeploys({ siteId, state: 'building' })) as { id: string }[]
+  const deploys = await client.listSiteDeploys({ siteId, state: 'building' })
   return deploys.length > 0 ? deploys[0].id : undefined
 }
 
 export const findLatestReadyDeploy = async (client: NetlifyAPI, siteId: string): Promise<string | undefined> => {
-  const deploys = (await client.listSiteDeploys({ siteId, state: 'ready', per_page: 1 })) as { id: string }[]
+  const deploys = await client.listSiteDeploys({ siteId, state: 'ready', per_page: 1 })
   return deploys.length > 0 ? deploys[0].id : undefined
 }
 
-const FINISHED_DEPLOY_STATES = new Set(['ready', 'error', 'cancelled'])
+const FINISHED_DEPLOY_STATES = new Set<string | undefined>(['ready', 'error', 'cancelled'])
 
 export const findLatestFinishedDeploy = async (client: NetlifyAPI, siteId: string): Promise<string | undefined> => {
-  const deploys = (await client.listSiteDeploys({ siteId, per_page: 10 })) as { id: string; state: string }[]
+  const deploys = await client.listSiteDeploys({ siteId, per_page: 10 })
   const finished = deploys.find((deploy) => FINISHED_DEPLOY_STATES.has(deploy.state))
   return finished?.id
 }
 
 export const isDeployFinished = async (client: NetlifyAPI, siteId: string, deployId: string): Promise<boolean> => {
-  const deploy = (await client.getSiteDeploy({ siteId, deployId })) as { state?: unknown }
+  const deploy = await client.getSiteDeploy({ siteId, deployId })
   return typeof deploy.state === 'string' && FINISHED_DEPLOY_STATES.has(deploy.state)
 }

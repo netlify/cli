@@ -1,6 +1,7 @@
 import type { NetlifyAPI } from '@netlify/api'
 
-import { chalk, log, logAndThrowError, netlifyCommand } from '../../utils/command-helpers.js'
+import { chalk, log, logAndThrowError, logError, netlifyCommand, warn } from '../../utils/command-helpers.js'
+import type { SiteInfo } from '../../utils/types.js'
 import type BaseCommand from '../base-command.js'
 
 import {
@@ -9,7 +10,7 @@ import {
   formatJsonLine,
   formatLogLine,
   parseTimeValue,
-  resolveDeployIdFromUrl,
+  resolveDeployFromUrl,
   SOURCE_INDICATORS,
   SOURCE_LABELS,
 } from './log-api.js'
@@ -32,20 +33,37 @@ import {
   streamFunctions,
   validateFunctionCount,
 } from './sources/functions.js'
+import { fetchServerHistoricalLogs, streamServer } from './sources/server.js'
 
-type Source = 'functions' | 'edge-functions' | 'deploy'
-const VALID_SOURCES: Source[] = ['functions', 'edge-functions', 'deploy']
+type Source = 'functions' | 'edge-functions' | 'deploy' | 'server'
+const VALID_SOURCES: Source[] = ['functions', 'edge-functions', 'deploy', 'server']
 const DEFAULT_SINCE = '10m'
 const DEPLOY_STREAM_IDLE_CLOSE_MS = 3_000
 
+// Server logs from a deploy without a branch are recorded under this branch.
+const NO_BRANCH_PRODUCTION = '__nf-no-branch-production-traffic'
+
+// getProductionBranches returns the branches that make up production, the same
+// ones the Netlify UI shows as a server's production logs.
+const getProductionBranches = (siteInfo: SiteInfo): string[] => {
+  const publishedBranch = siteInfo.published_deploy?.branch
+  const branches = siteInfo.build_settings?.provider
+    ? [siteInfo.build_settings.repo_branch, publishedBranch]
+    : // CLI deploys can have an empty branch.
+      [publishedBranch?.length ? publishedBranch : 'main']
+
+  return [...new Set([...branches.filter((branch): branch is string => Boolean(branch)), NO_BRANCH_PRODUCTION])]
+}
+
 const parseSources = (rawSources: string[]): Source[] => {
   const sources: Source[] = []
-  for (const s of rawSources) {
-    if (!VALID_SOURCES.includes(s as Source)) {
-      throw new Error(`Invalid --source value "${s}". Valid values are: ${VALID_SOURCES.join(', ')}`)
+  for (const rawSource of rawSources) {
+    const source = VALID_SOURCES.find((validSource) => validSource === rawSource)
+    if (!source) {
+      throw new Error(`Invalid --source value "${rawSource}". Valid values are: ${VALID_SOURCES.join(', ')}`)
     }
-    if (!sources.includes(s as Source)) {
-      sources.push(s as Source)
+    if (!sources.includes(source)) {
+      sources.push(source)
     }
   }
   return sources
@@ -55,6 +73,7 @@ const SOURCE_TO_ENTRY_SOURCE: Record<Source, LogEntry['source']> = {
   functions: 'function',
   'edge-functions': 'edge-function',
   deploy: 'deploy',
+  server: 'server',
 }
 
 const humanizeTimeRange = (sinceValue: string | undefined, untilValue: string | undefined): string => {
@@ -79,6 +98,8 @@ const printHeader = (sources: Source[], timeDescription: string, isFollow: boole
         return 'edge functions'
       case 'deploy':
         return 'deploy'
+      case 'server':
+        return 'server'
     }
   })
 
@@ -167,11 +188,14 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     }
     if (sources.length === 0) {
       sources = ['functions', 'edge-functions']
+      if (siteInfo.published_deploy?.server) {
+        sources.push('server')
+      }
     }
   }
-
   let deployId: string | undefined
   let deployTargeted = false
+  let urlBranch: string | undefined
   if (options.deployId) {
     const explicitDeployId = options.deployId.trim()
     if (!DEPLOY_ID_RE.test(explicitDeployId)) {
@@ -184,7 +208,9 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     deployTargeted = true
   } else if (options.url) {
     try {
-      deployId = await resolveDeployIdFromUrl(options.url, client, siteId, siteInfo)
+      const resolved = await resolveDeployFromUrl(options.url, client, siteId, siteInfo)
+      deployId = resolved.deployId
+      urlBranch = resolved.branch
       deployTargeted = deployId !== undefined
     } catch (error) {
       const message = (error as Error).message
@@ -199,6 +225,16 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       }
       return logAndThrowError(message)
     }
+  }
+
+  // A branch URL shows the branch's server logs. A deploy ID or permalink shows
+  // that deploy's, whichever branch it's on.
+  const serverDeployId = deployTargeted && !urlBranch ? deployId : undefined
+  let serverBranches: string[] = []
+  if (urlBranch) {
+    serverBranches = [urlBranch]
+  } else if (!serverDeployId) {
+    serverBranches = getProductionBranches(siteInfo)
   }
 
   const now = Date.now()
@@ -258,6 +294,8 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
       from: historicalRange.from,
       to: historicalRange.to,
       levelsToPrint,
+      serverBranches,
+      serverDeployId,
       json,
       timeDescription: humanizeTimeRange(sinceValue, untilValue),
     })
@@ -278,6 +316,8 @@ export const logsCommand = async (options: LogsOptionValues, command: BaseComman
     functionNames,
     edgeFunctionNames,
     levelsToPrint,
+    serverBranches,
+    serverDeployId,
     json,
   })
 }
@@ -293,6 +333,8 @@ const runHistoricalMode = async ({
   from,
   to,
   levelsToPrint,
+  serverBranches,
+  serverDeployId,
   json,
   timeDescription,
 }: {
@@ -306,6 +348,8 @@ const runHistoricalMode = async ({
   from: number
   to: number
   levelsToPrint: string[]
+  serverBranches: string[]
+  serverDeployId?: string
   json: boolean
   timeDescription: string
 }) => {
@@ -334,7 +378,9 @@ const runHistoricalMode = async ({
         to,
         deployId,
       })
-      allEntries.push(...entries)
+      for (const entry of entries) {
+        allEntries.push(entry)
+      }
     }
   }
 
@@ -347,7 +393,25 @@ const runHistoricalMode = async ({
       deployId,
       filterNames: edgeFunctionNames,
     })
+    for (const entry of entries) {
+      allEntries.push(entry)
+    }
+  }
+
+  let serverLogsTruncated = false
+  if (sources.includes('server')) {
+    const { entries, truncated } = await fetchServerHistoricalLogs({
+      apiBase: client.basePath,
+      siteId,
+      accessToken,
+      from,
+      to,
+      levels: levelsToPrint,
+      branches: serverBranches,
+      deployId: serverDeployId,
+    })
     allEntries.push(...entries)
+    serverLogsTruncated = truncated
   }
 
   allEntries.sort((a, b) => a.ts - b.ts)
@@ -366,6 +430,15 @@ const runHistoricalMode = async ({
     const key = `${entry.source}:${entry.name}`
     printEntry(entry, levelsToPrint, json, assignColor(key))
   }
+
+  if (serverLogsTruncated) {
+    const message = 'Only the most recent server logs are shown. Narrow --since/--until to see older ones.'
+    if (json) {
+      process.stderr.write(`Warning: ${message}\n`)
+    } else {
+      warn(message)
+    }
+  }
 }
 
 export const runFollowMode = async ({
@@ -378,6 +451,8 @@ export const runFollowMode = async ({
   functionNames,
   edgeFunctionNames,
   levelsToPrint,
+  serverBranches,
+  serverDeployId,
   json,
 }: {
   sources: Source[]
@@ -389,6 +464,8 @@ export const runFollowMode = async ({
   functionNames: string[]
   edgeFunctionNames: string[]
   levelsToPrint: string[]
+  serverBranches: string[]
+  serverDeployId?: string
   json: boolean
 }) => {
   const assignColor = createColorAssigner()
@@ -396,6 +473,11 @@ export const runFollowMode = async ({
   const onEntry = (entry: LogEntry) => {
     const key = `${entry.source}:${entry.name}`
     printEntry(entry, levelsToPrint, json, assignColor(key))
+  }
+
+  const onStreamError = (error: Error) => {
+    logError(error)
+    process.exitCode = 1
   }
 
   if (sources.includes('deploy')) {
@@ -427,7 +509,7 @@ export const runFollowMode = async ({
         if (functionNames.length === 0) {
           validateFunctionCount(selected.length)
         }
-        streamFunctions(selected, siteId, accessToken, onEntry)
+        streamFunctions(selected, siteId, accessToken, onEntry, deployId, onStreamError)
       } catch (error) {
         return logAndThrowError((error as Error).message)
       }
@@ -435,6 +517,19 @@ export const runFollowMode = async ({
   }
 
   if (sources.includes('edge-functions') && deployId) {
-    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry)
+    streamEdgeFunctions(siteId, deployId, accessToken, edgeFunctionNames, onEntry, onStreamError)
+  }
+
+  if (sources.includes('server')) {
+    streamServer({
+      apiBase: client.basePath,
+      siteId,
+      accessToken,
+      levels: levelsToPrint,
+      branches: serverBranches,
+      deployId: serverDeployId,
+      onEntry,
+      onError: logError,
+    })
   }
 }

@@ -1,9 +1,9 @@
 import process from 'process'
 
-import { Option, CommanderError } from 'commander'
+import { Option, type CommanderError } from 'commander'
 import envinfo from 'envinfo'
 import { closest } from 'fastest-levenshtein'
-import inquirer from 'inquirer'
+import { confirm } from '@inquirer/prompts'
 
 import { getGlobalConfigStore } from '@netlify/dev-utils'
 
@@ -34,6 +34,7 @@ import { createBlobsCommand } from './blobs/blobs.js'
 import { createBuildCommand } from './build/index.js'
 import { createCloneCommand } from './clone/index.js'
 import { createCreateCommand } from './create/index.js'
+import { createCurlCommand } from './curl/index.js'
 import { createCompletionCommand } from './completion/index.js'
 import { createDeployCommand } from './deploy/index.js'
 import { createDevCommand } from './dev/index.js'
@@ -53,7 +54,7 @@ import { createSitesCommand } from './sites/index.js'
 import { createStatusCommand } from './status/index.js'
 import { createSwitchCommand } from './switch/index.js'
 import { createTeamsCommand } from './teams/index.js'
-import { AddressInUseError } from './types.js'
+import type { AddressInUseError } from './types.js'
 import { createUnlinkCommand } from './unlink/index.js'
 import { createWatchCommand } from './watch/index.js'
 import terminalLink from 'terminal-link'
@@ -163,13 +164,17 @@ ${USER_AGENT}
 `
 }
 
+type MainOptionValues = {
+  telemetryDisable?: boolean
+  telemetryEnable?: boolean
+  verbose?: boolean
+  version?: boolean
+}
+
 /**
  * The main CLI command without any command (root action)
- * @param {import('commander').OptionValues} options
- * @param {import('./base-command.js').default} command
  */
-// @ts-expect-error TS(7006) FIXME: Parameter 'options' implicitly has an 'any' type.
-const mainCommand = async function (options, command) {
+const mainCommand = async function (options: MainOptionValues, command: BaseCommand) {
   const globalConfig = await getGlobalConfigStore()
 
   if (options.telemetryDisable) {
@@ -202,7 +207,6 @@ const mainCommand = async function (options, command) {
 
   if (command.args[0] === 'help') {
     if (command.args[1]) {
-      // @ts-expect-error TS(7006) FIXME: Parameter 'cmd' implicitly has an 'any' type.
       const subCommand = command.commands.find((cmd) => cmd.name() === command.args[1])
       if (!subCommand) {
         return logAndThrowError(`command ${command.args[1]} not found`)
@@ -216,7 +220,6 @@ const mainCommand = async function (options, command) {
     ` ${chalk.yellow(BANG)}   Warning: ${chalk.yellow(command.args[0])} is not a ${command.name()} command.\n`,
   )
 
-  // @ts-expect-error TS(7006) FIXME: Parameter 'cmd' implicitly has an 'any' type.
   const allCommands = command.commands.map((cmd) => cmd.name())
   const suggestion = closest(command.args[0], allCommands)
 
@@ -231,24 +234,17 @@ const mainCommand = async function (options, command) {
     exit(EXIT_CODES.USAGE_ERROR)
   }
 
-  const applySuggestion = await new Promise((resolve) => {
-    const prompt = inquirer.prompt({
-      type: 'confirm',
-      name: 'suggestion',
-      message: `Did you mean ${chalk.blue(suggestion)}`,
-      default: false,
-    })
-
-    setTimeout(() => {
-      // @ts-expect-error TS(2445) FIXME: Property 'close' is protected and only accessible ... Remove this comment to see the full error message
-      prompt.ui.close()
-      resolve(false)
-    }, SUGGESTION_TIMEOUT)
-
-    prompt.then((value) => {
-      resolve(value.suggestion)
-    })
-  })
+  let applySuggestion = false
+  try {
+    applySuggestion = await confirm(
+      { message: `Did you mean ${chalk.blue(suggestion)}`, default: false },
+      { signal: AbortSignal.timeout(SUGGESTION_TIMEOUT) },
+    )
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'AbortPromptError')) {
+      throw error
+    }
+  }
   // create new log line
   log()
 
@@ -272,6 +268,7 @@ export const createMainCommand = (): BaseCommand => {
   createBuildCommand(program)
   createClaimCommand(program)
   createCompletionCommand(program)
+  createCurlCommand(program)
   createDeployCommand(program)
   createDevExecCommand(program)
   createDevCommand(program)

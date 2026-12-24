@@ -5,9 +5,20 @@ import terminalLink from 'terminal-link'
 
 import { normalizeContext } from '../../utils/env/index.js'
 import { findDuplicateKey, mergeDeployEnvVars, parseDeployEnvVar } from '../../utils/env/deploy-env-vars.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import { chalk, logAndThrowError, warn } from '../../utils/command-helpers.js'
 import type { DeployOptionValues } from './option_values.js'
+
+const BUILD_RELATED_OPTIONS = [
+  'build',
+  'context',
+  'dir',
+  'env',
+  'functions',
+  'secretEnv',
+  'skipFunctionsCache',
+  'uploadSourceZip',
+]
 
 export const createDeployCommand = (program: BaseCommand) =>
   program
@@ -15,11 +26,11 @@ export const createDeployCommand = (program: BaseCommand) =>
     .description(
       `Deploy your project to Netlify
 
-Builds and deploys your project to Netlify. Creates a draft deploy by default.
+Builds your project locally, or on Netlify with --remote, and deploys it to Netlify. Creates a draft deploy by default.
 Use --prod to deploy directly to your live site.
 
 The deploy command will:
-- Build your project (unless --no-build is specified)
+- Build your project locally (unless --no-build or --remote is specified)
 - Upload static files, functions, and edge functions
 - Process redirects and headers from netlify.toml or _redirects/_headers files
 - Provide deploy and function logs URLs
@@ -60,6 +71,17 @@ For detailed configuration options, see the Netlify documentation.`,
       ),
     )
     .addOption(
+      new Option(
+        '--remote',
+        'Build your project on Netlify instead of locally. Useful when building with native packages, on devices with limited resources or missing toolchains. Build logs stream in real time and are available on Netlify.',
+      ).conflicts([...BUILD_RELATED_OPTIONS, 'alias', 'allowAnonymous', 'branch', 'createSite', 'siteName', 'trigger']),
+    )
+    .option(
+      '--yes',
+      'With --remote, confirm pushing your changes to a public repository, so non-interactive runs can deploy them',
+      false,
+    )
+    .addOption(
       new Option('--build', 'Do not use - this is now the default. Will be removed in future versions.')
         .default(true)
         .hideHelp(true),
@@ -79,12 +101,12 @@ For detailed configuration options, see the Netlify documentation.`,
     )
     .option(
       '--env <KEY=VALUE>',
-      'Set an environment variable for this deploy only. Applies to deployed functions only. Can be specified multiple times.',
+      'Set an environment variable for this deploy only. Available to deployed Functions, Edge Functions and Server, not to builds. Can be specified multiple times.',
       parseDeployEnvVar('--env'),
     )
     .option(
       '--secret-env <KEY=VALUE>',
-      'Set a secret environment variable for this deploy only. Applies to deployed functions only. The value is masked in the Netlify UI and API. Can be specified multiple times.',
+      'Set a secret environment variable for this deploy only. Available to deployed Functions, Edge Functions and Server, not to builds. The value is masked in the Netlify UI and API. Can be specified multiple times.',
       parseDeployEnvVar('--secret-env'),
     )
     .option(
@@ -120,6 +142,8 @@ For detailed configuration options, see the Netlify documentation.`,
       'netlify deploy --message "A message with an $ENV_VAR"',
       'netlify deploy --auth $NETLIFY_AUTH_TOKEN',
       'netlify deploy --trigger',
+      'netlify deploy --remote # Build on Netlify and deploy a draft',
+      'netlify deploy --remote --prod',
       'netlify deploy --context deploy-preview',
       'netlify deploy --env "NODE_ENV=production" --env "API_URL=https://api.example.com"',
       'netlify deploy --env "NODE_ENV=production" --secret-env "DATABASE_PASSWORD=$DB_PASSWORD"',

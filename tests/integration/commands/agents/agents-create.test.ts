@@ -149,6 +149,72 @@ describe('agents:create command', () => {
     })
   })
 
+  test('should list the available agents when the agent is invalid', async (t) => {
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(baseRoutes, async ({ apiUrl }) => {
+        await expect(
+          callCli(['agents:create', 'Create a form', '--agent', 'nonsense'], getCLIOptions({ apiUrl, builder })),
+        ).rejects.toThrow(/Invalid agent\. Available agents: claude, codex, antigravity, opencode$/m)
+      })
+    })
+  })
+
+  test('should send the antigravity agent in the create request', async (t) => {
+    const routes = [
+      ...baseRoutes,
+      {
+        path: 'agent_runners',
+        method: 'POST' as const,
+        response: mockAgentRunner,
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(routes, async ({ apiUrl, requests }) => {
+        const cliResponse = (await callCli(
+          ['agents:create', 'Create a login form', '--agent', 'antigravity', '--branch', 'main'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(cliResponse).toContain('Agent task created successfully!')
+        expect(cliResponse).not.toContain('deprecated')
+        const createRequest = requests.find((r) => r.path === '/api/v1/agent_runners' && r.method === 'POST')
+        expect(createRequest?.body).toEqual(expect.objectContaining({ agent: 'antigravity' }))
+      })
+    })
+  })
+
+  test('should map the deprecated gemini agent to antigravity with a warning', async (t) => {
+    const routes = [
+      ...baseRoutes,
+      {
+        path: 'agent_runners',
+        method: 'POST' as const,
+        response: mockAgentRunner,
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(routes, async ({ apiUrl, requests }) => {
+        const cliResponse = (await callCli(
+          ['agents:create', 'Create a login form', '--agent', 'gemini', '--branch', 'main'],
+          getCLIOptions({ apiUrl, builder }),
+        )) as string
+
+        expect(cliResponse).toContain('The "gemini" agent is deprecated, using "antigravity" instead')
+        expect(cliResponse).toContain('Agent task created successfully!')
+        const createRequest = requests.find((r) => r.path === '/api/v1/agent_runners' && r.method === 'POST')
+        expect(createRequest?.body).toEqual(expect.objectContaining({ agent: 'antigravity' }))
+      })
+    })
+  })
+
   test('should handle authentication errors', async (t) => {
     const routes = [
       ...baseRoutes,
@@ -297,6 +363,43 @@ describe('agents:create command', () => {
 
         expect(result.stdout).toContain('Agent task created successfully!')
         expect(result.stdout).toContain('Branch: develop')
+      })
+    })
+  })
+
+  test('--json uses the default branch instead of asking, and needs a prompt and an agent', async (t) => {
+    const routes = [
+      ...baseRoutes,
+      {
+        path: 'agent_runners',
+        method: 'POST' as const,
+        response: { ...mockAgentRunner, branch: 'main' },
+      },
+    ]
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+
+      await withMockApi(routes, async ({ apiUrl, requests }) => {
+        const options = {
+          cwd: builder.directory,
+          env: { NETLIFY_API_URL: apiUrl, NETLIFY_SITE_ID: 'site_id', NETLIFY_AUTH_TOKEN: 'fake-token' },
+        }
+        const { stdout } = await execa(
+          cliPath,
+          ['agents:create', 'Create a form', '--agent', 'claude', '--json'],
+          options,
+        )
+        expect(JSON.parse(stdout)).toMatchObject({ branch: 'main' })
+        const createRequest = requests.find((r) => r.path === '/api/v1/agent_runners' && r.method === 'POST')
+        expect(createRequest?.body).toEqual(expect.objectContaining({ branch: 'main', agent: 'claude' }))
+
+        await expect(execa(cliPath, ['agents:create', '--agent', 'claude', '--json'], options)).rejects.toThrow(
+          'Pass the prompt',
+        )
+        await expect(execa(cliPath, ['agents:create', 'Create a form', '--json'], options)).rejects.toThrow(
+          'Pass --agent',
+        )
       })
     })
   })

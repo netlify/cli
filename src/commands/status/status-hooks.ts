@@ -1,8 +1,8 @@
-import type { OptionValues } from 'commander'
 import prettyjson from 'prettyjson'
 
 import { log } from '../../utils/command-helpers.js'
 import type BaseCommand from '../base-command.js'
+import type { StatusHooksOptionValues } from './option_values.js'
 
 interface StatusHook {
   type: string | undefined
@@ -12,7 +12,7 @@ interface StatusHook {
   repo_url?: string
 }
 
-export const statusHooks = async (_options: OptionValues, command: BaseCommand): Promise<void> => {
+export const statusHooks = async (_options: StatusHooksOptionValues, command: BaseCommand): Promise<void> => {
   const { api, siteInfo } = command.netlify
 
   await command.authenticate()
@@ -24,8 +24,7 @@ export const statusHooks = async (_options: OptionValues, command: BaseCommand):
   }
 
   ntlHooks.forEach((hook) => {
-    // TODO(serhalp): Surely the `listHooksBySiteId` type is wrong about `id` being optional. Fix.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- FIXME(@netlify/api): `listHooksBySiteId` marks `id` as optional
     const id = hook.id!
     data.hooks[id] = {
       type: hook.type,

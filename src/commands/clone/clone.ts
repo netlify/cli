@@ -1,41 +1,24 @@
 import { resolve } from 'path'
 
 import { LocalState } from '@netlify/dev-utils'
-import inquirer from 'inquirer'
+import { input } from '@inquirer/prompts'
 
 import { normalizeRepoUrl } from '../../utils/normalize-repo-url.js'
 import { chalk, logAndThrowError, log, getToken, netlifyCommand, type APIError } from '../../utils/command-helpers.js'
 import { runGit } from '../../utils/run-git.js'
 import execa from '../../utils/execa.js'
 import type BaseCommand from '../base-command.js'
-import { NETLIFY_GIT_HOST } from '../git-credential/git-credential.js'
+import { getNetlifyGitRepoUrl, isNetlifyGitUrl, getNetlifyGitHost } from '../../utils/netlify-git.js'
 import { link } from '../link/link.js'
 import type { CloneOptionValues } from './option_values.js'
 import { startSpinner } from '../../lib/spinner.js'
 import type { SiteInfo } from '../../utils/types.js'
 
-const NETLIFY_GIT_SERVICE_HOST = 'hgit.services-prod.nsvcs.net'
-
-const isNetlifyGitServiceUrl = (repoUrl: string): boolean => {
-  try {
-    const host = new URL(repoUrl).host
-    return host === NETLIFY_GIT_HOST || host === NETLIFY_GIT_SERVICE_HOST
-  } catch {
-    return false
-  }
-}
-
 const getTargetDir = async (defaultDir: string): Promise<string> => {
-  const { selectedDir } = await inquirer.prompt<{ selectedDir: string }>([
-    {
-      type: 'input',
-      name: 'selectedDir',
-      message: 'Where should we clone the repository?',
-      default: defaultDir,
-    },
-  ])
-
-  return selectedDir
+  return await input({
+    message: 'Where should we clone the repository?',
+    default: defaultDir,
+  })
 }
 
 const cloneRepo = async (repoUrl: string, targetDir: string, debug: boolean): Promise<void> => {
@@ -56,8 +39,8 @@ export const getCredentialHelper = (): string => {
 }
 
 const configureGitAuth = async (repoDir: string): Promise<void> => {
-  await execa('git', ['config', `credential.https://${NETLIFY_GIT_HOST}.helper`, ''], { cwd: repoDir })
-  await execa('git', ['config', '--add', `credential.https://${NETLIFY_GIT_HOST}.helper`, getCredentialHelper()], {
+  await execa('git', ['config', `credential.https://${getNetlifyGitHost()}.helper`, ''], { cwd: repoDir })
+  await execa('git', ['config', '--add', `credential.https://${getNetlifyGitHost()}.helper`, getCredentialHelper()], {
     cwd: repoDir,
   })
   await execa('git', ['config', 'http.postBuffer', '524288000'], { cwd: repoDir })
@@ -69,9 +52,9 @@ const cloneFromNetlifyGit = async (repoUrl: string, targetDir: string, debug: bo
       'git',
       [
         '-c',
-        `credential.https://${NETLIFY_GIT_HOST}.helper=`,
+        `credential.https://${getNetlifyGitHost()}.helper=`,
         '-c',
-        `credential.https://${NETLIFY_GIT_HOST}.helper=${getCredentialHelper()}`,
+        `credential.https://${getNetlifyGitHost()}.helper=${getCredentialHelper()}`,
         'clone',
         repoUrl,
         targetDir,
@@ -112,6 +95,7 @@ const lookupSiteByName = async (api: BaseCommand['netlify']['api'], siteName: st
   try {
     const sites = await api.listSites({ name: siteName, filter: 'all' })
     const site = sites.find((s) => s.name === siteName)
+    // FIXME(@netlify/api): site responses have all-optional fields, unlike `SiteInfo`
     return site ? (site as SiteInfo) : null
   } catch (error) {
     if ((error as APIError).status === 404) {
@@ -185,7 +169,7 @@ const cloneFromNetlifyGitService = async (
     return logAndThrowError('Could not determine account or site slug from the site.')
   }
 
-  const repoUrl = `https://${NETLIFY_GIT_HOST}/${accountSlug}/${siteSlug}.git`
+  const repoUrl = getNetlifyGitRepoUrl({ accountSlug, siteName: siteSlug })
   const targetDir = args.targetDir ?? (await getTargetDir(`./${siteSlug}`))
   const resolvedTargetDir = resolve(targetDir)
 
@@ -263,7 +247,7 @@ export const clone = async (
 
     const connectedRepoUrl = siteInfo.build_settings?.repo_url
 
-    if (connectedRepoUrl && isNetlifyGitServiceUrl(connectedRepoUrl)) {
+    if (connectedRepoUrl && isNetlifyGitUrl(connectedRepoUrl)) {
       log(`Site is connected to Netlify's managed git service.`)
       log(`Cloning from Netlify's managed git service...`)
       log()

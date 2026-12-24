@@ -1,20 +1,15 @@
 import { rm, mkdir, writeFile } from 'fs/promises'
 import { dirname, resolve, isAbsolute } from 'path'
 
-import inquirer from 'inquirer'
+import { confirm } from '@inquirer/prompts'
 
 import { log, logJson } from '../../utils/command-helpers.js'
 import execa from '../../utils/execa.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import { readApiErrorMessage } from './util/api-errors.js'
 import { PRODUCTION_BRANCH } from './util/constants.js'
 import { resolveMigrationsDirectory } from './util/migrations-path.js'
-
-export interface MigrationPullOptions {
-  branch?: string | true
-  force?: boolean
-  json?: boolean
-}
+import type { DbMigrationsPullOptionValues } from './option_values.js'
 
 interface MigrationListItem {
   version: number
@@ -113,7 +108,7 @@ const fetchMigrationContent = async (ctx: ApiContext, name: string, branch: stri
   return data.content
 }
 
-export const migrationPull = async (options: MigrationPullOptions, command: BaseCommand) => {
+export const migrationPull = async (options: DbMigrationsPullOptionValues, command: BaseCommand) => {
   const { force, json } = options
 
   // Always resolve to an explicit branch. Leaving it undefined makes the detail
@@ -148,16 +143,12 @@ export const migrationPull = async (options: MigrationPullOptions, command: Base
   })
 
   if (!force) {
-    const { confirmed } = await inquirer.prompt<{ confirmed: boolean }>([
-      {
-        type: 'confirm',
-        name: 'confirmed',
-        message: `This will overwrite all local migrations in ${migrationsDirectory} with ${String(
-          migrations.length,
-        )} migration${migrations.length === 1 ? '' : 's'} from ${branch}. Continue?`,
-        default: false,
-      },
-    ])
+    const confirmed = await confirm({
+      message: `This will overwrite all local migrations in ${migrationsDirectory} with ${String(
+        migrations.length,
+      )} migration${migrations.length === 1 ? '' : 's'} from ${branch}. Continue?`,
+      default: false,
+    })
 
     if (!confirmed) {
       log('Pull cancelled.')

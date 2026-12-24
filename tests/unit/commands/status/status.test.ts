@@ -1,4 +1,5 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest'
+import { getLegacyConfigFilePath } from '@netlify/dev-utils'
 
 const { mockGetToken, mockGetCurrentUser, logMessages, jsonMessages, exitCalls } = vi.hoisted(() => {
   const mockGetToken = vi.fn()
@@ -141,6 +142,10 @@ describe('status', () => {
           Email: 'test@example.com',
           Teams: ['My Team'],
         },
+        authTokenStorage: {
+          source: 'config',
+          configPath: getLegacyConfigFilePath(),
+        },
         siteData: {
           'site-name': 'my-site',
           'config-path': '/project/netlify.toml',
@@ -159,6 +164,33 @@ describe('status', () => {
       await status({}, createMockCommand({ siteId: 'site-123' }))
 
       expect(jsonMessages).toHaveLength(0)
+    })
+
+    test('warns about every account whose token is in plaintext, marking the current one', async () => {
+      const command = createMockCommand({ siteId: 'site-123' })
+      const config: Record<string, unknown> = {
+        userId: 'user-1',
+        users: {
+          'user-1': { id: 'user-1', email: 'one@example.com', auth: { token: 'plain' } },
+          'user-2': { id: 'user-2', email: 'two@example.com', auth: { token: 'plain' } },
+          'user-3': { id: 'user-3', email: 'three@example.com', auth: {} },
+        },
+      }
+      command.netlify.globalConfig.get = (key: string) => config[key]
+      const stdoutWrite = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+      let output: string
+      try {
+        await status({}, command)
+      } finally {
+        output = stdoutWrite.mock.calls.map(([chunk]) => String(chunk)).join('')
+        stdoutWrite.mockRestore()
+      }
+
+      expect(output).toContain('2 accounts on this device store their auth token in plaintext')
+      expect(output).toContain('one@example.com (current)')
+      expect(output).toContain('two@example.com')
+      expect(output).not.toContain('three@example.com')
     })
   })
 

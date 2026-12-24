@@ -1,21 +1,14 @@
-import type { OptionValues } from 'commander'
-import inquirer from 'inquirer'
+import { input, select } from '@inquirer/prompts'
 
 import { chalk, logAndThrowError, log, logJson } from '../../utils/command-helpers.js'
 import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
+import type { AgentsCreateOptionValues } from './option_values.js'
 import type { AgentRunner } from './types.js'
-import { validatePrompt, validateAgent, formatStatus, getAgentName } from './utils.js'
+import { validatePrompt, validateAgent, formatStatus, getAgentName, resolveAgentAlias } from './utils.js'
 import { AVAILABLE_AGENTS } from './constants.js'
 
-interface AgentCreateOptions extends OptionValues {
-  prompt?: string
-  agent?: string
-  branch?: string
-  model?: string
-}
-
-export const agentsCreate = async (promptArg: string, options: AgentCreateOptions, command: BaseCommand) => {
+export const agentsCreate = async (promptArg: string, options: AgentsCreateOptionValues, command: BaseCommand) => {
   const { api, site, siteInfo, apiOpts } = command.netlify
 
   await command.authenticate()
@@ -28,19 +21,21 @@ export const agentsCreate = async (promptArg: string, options: AgentCreateOption
 
   const isGitBased = Boolean(siteInfo.build_settings?.repo_branch)
 
+  if (options.json && !prompt && !promptArg) {
+    return logAndThrowError('Pass the prompt as an argument or with --prompt when using --json.')
+  }
+  if (options.json && !agent) {
+    return logAndThrowError(
+      `Pass --agent when using --json (${AVAILABLE_AGENTS.map(({ value }) => value).join(', ')}).`,
+    )
+  }
+
   // Interactive prompt if not provided
   if (!prompt && !promptArg) {
-    const { promptInput } = await inquirer.prompt<{
-      promptInput: string
-    }>([
-      {
-        type: 'input',
-        name: 'promptInput',
-        message: 'What would you like the agent to do?',
-        validate: validatePrompt,
-      },
-    ])
-    finalPrompt = promptInput
+    finalPrompt = await input({
+      message: 'What would you like the agent to do?',
+      validate: validatePrompt,
+    })
   } else {
     finalPrompt = (promptArg || prompt) ?? ''
   }
@@ -52,19 +47,13 @@ export const agentsCreate = async (promptArg: string, options: AgentCreateOption
 
   // Agent selection if not provided
   if (!agent) {
-    const { agentInput } = await inquirer.prompt<{
-      agentInput: string
-    }>([
-      {
-        type: 'list',
-        name: 'agentInput',
-        message: 'Which agent would you like to use?',
-        choices: AVAILABLE_AGENTS,
-        default: 'claude',
-      },
-    ])
-    agent = agentInput
+    agent = await select({
+      message: 'Which agent would you like to use?',
+      choices: AVAILABLE_AGENTS,
+      default: 'claude',
+    })
   } else {
+    agent = resolveAgentAlias(agent)
     const agentIsValid = validateAgent(agent)
     if (agentIsValid !== true) {
       return logAndThrowError(agentIsValid)
@@ -72,25 +61,21 @@ export const agentsCreate = async (promptArg: string, options: AgentCreateOption
   }
 
   if (isGitBased) {
-    if (!branch) {
+    if (!branch && options.json) {
+      branch = siteInfo.build_settings?.repo_branch
+    } else if (!branch) {
       const defaultBranch = siteInfo.build_settings?.repo_branch
 
-      const { branchInput } = await inquirer.prompt<{
-        branchInput: string
-      }>([
-        {
-          type: 'input',
-          name: 'branchInput',
-          message: 'Which branch would you like to work on?',
-          default: defaultBranch,
-          validate: (input: string) => {
-            if (!input || input.trim().length === 0) {
-              return 'Branch name is required'
-            }
-            return true
-          },
+      const branchInput = await input({
+        message: 'Which branch would you like to work on?',
+        default: defaultBranch,
+        validate: (value: string) => {
+          if (!value || value.trim().length === 0) {
+            return 'Branch name is required'
+          }
+          return true
         },
-      ])
+      })
 
       branch = branchInput.trim()
     }

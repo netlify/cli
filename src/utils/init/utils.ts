@@ -4,7 +4,7 @@ import path from 'path'
 import type { NetlifyAPI } from '@netlify/api'
 import type { Settings } from '@netlify/build-info'
 import cleanDeep from 'clean-deep'
-import inquirer from 'inquirer'
+import { confirm, input } from '@inquirer/prompts'
 
 import type BaseCommand from '../../commands/base-command.js'
 import { fileExistsAsync } from '../../lib/fs.js'
@@ -62,40 +62,6 @@ const normalizeSettings = (settings: Partial<Settings>, config: NormalizedCached
   }
 }
 
-const getPromptInputs = ({
-  defaultBaseDir,
-  defaultBuildCmd,
-  defaultBuildDir,
-}: {
-  defaultBaseDir: string
-  defaultBuildCmd?: string | undefined
-  defaultBuildDir?: string | undefined
-}) => {
-  const inputs = [
-    defaultBaseDir !== '' && {
-      type: 'input',
-      name: 'baseDir',
-      message: 'Base directory `(blank for current dir):',
-      default: defaultBaseDir,
-    },
-    {
-      type: 'input',
-      name: 'buildCmd',
-      message: 'Your build command (hugo build/yarn run build/etc):',
-      filter: (val: string) => (val === '' ? '# no build command' : val),
-      default: defaultBuildCmd,
-    },
-    {
-      type: 'input',
-      name: 'buildDir',
-      message: 'Directory to deploy (blank for current dir):',
-      default: defaultBuildDir,
-    },
-  ].filter(Boolean)
-
-  return inputs.filter(Boolean)
-}
-
 export const getBuildSettings = async ({
   command,
   config,
@@ -120,17 +86,16 @@ export const getBuildSettings = async ({
     log()
   }
 
-  const { baseDir, buildCmd, buildDir } = await inquirer.prompt<{
-    baseDir?: string | undefined
-    buildCmd: string
-    buildDir: string
-  }>(
-    getPromptInputs({
-      defaultBaseDir,
-      defaultBuildCmd,
-      defaultBuildDir,
-    }),
-  )
+  const baseDir =
+    defaultBaseDir === ''
+      ? undefined
+      : await input({ message: 'Base directory `(blank for current dir):', default: defaultBaseDir })
+  const buildCmdInput = await input({
+    message: 'Your build command (hugo build/yarn run build/etc):',
+    default: defaultBuildCmd,
+  })
+  const buildCmd = buildCmdInput === '' ? '# no build command' : buildCmdInput
+  const buildDir = await input({ message: 'Directory to deploy (blank for current dir):', default: defaultBuildDir })
 
   const pluginsToInstall = recommendedPlugins.map((plugin) => ({ package: plugin }))
   const normalizedBaseDir = baseDir ? normalizeBackslash(baseDir) : undefined
@@ -193,19 +158,15 @@ export const saveNetlifyToml = async ({
   // We don't want to create a `netlify.toml` file that overrides existing configuration
   // In a monorepo the configuration can come from a repo level netlify.toml
   // so we make sure it doesn't by checking `configPath === undefined`
-  // @ts-expect-error TS(2349)
+  // @ts-expect-error FIXME(clean-deep): typings declare `export default` for a CommonJS `module.exports =` function
   if (configPath === undefined && Object.keys(cleanDeep(config)).length !== 0) {
     return
   }
 
-  const { makeNetlifyTOML } = await inquirer.prompt([
-    {
-      type: 'confirm',
-      name: 'makeNetlifyTOML',
-      message: 'No netlify.toml detected. Would you like to create one with these build settings?',
-      default: true,
-    },
-  ])
+  const makeNetlifyTOML = await confirm({
+    message: 'No netlify.toml detected. Would you like to create one with these build settings?',
+    default: true,
+  })
   if (makeNetlifyTOML) {
     try {
       await writeFile(
@@ -219,9 +180,9 @@ export const saveNetlifyToml = async ({
   }
 }
 
-// @ts-expect-error TS(7031) FIXME: Binding element 'error' implicitly has an 'any' ty... Remove this comment to see the full error message
-export const formatErrorMessage = ({ error, message }) => {
-  const errorMessage = error.json ? `${error.message} - ${JSON.stringify(error.json)}` : error.message
+export const formatErrorMessage = ({ error, message }: { error: unknown; message: string }) => {
+  const apiError = error as { json?: unknown; message: string }
+  const errorMessage = apiError.json ? `${apiError.message} - ${JSON.stringify(apiError.json)}` : apiError.message
   return `${message} with error: ${chalk.red(errorMessage)}`
 }
 
@@ -275,7 +236,7 @@ export const setupSite = async ({
     siteId,
     api,
     // merge existing plugins with new ones
-    // @ts-expect-error(serhalp) -- `plugins` is missing from `api.updateSite()` req body type
+    // @ts-expect-error FIXME(@netlify/api): `plugins` is missing from the `updateSite` request body type
     options: { repo, plugins: [...getUIPlugins(configPlugins), ...pluginsToInstall] },
   })
 

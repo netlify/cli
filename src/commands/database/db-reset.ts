@@ -1,20 +1,16 @@
 import { rm } from 'fs/promises'
 
-import inquirer from 'inquirer'
+import { confirm } from '@inquirer/prompts'
 
 import { resetDatabase } from '@netlify/dev'
 
 import { log, logJson } from '../../utils/command-helpers.js'
 import { isInteractive } from '../../utils/scripted-commands.js'
-import BaseCommand from '../base-command.js'
+import type BaseCommand from '../base-command.js'
 import { connectToDatabase, LocalDatabaseStartError } from './util/db-connection.js'
+import type { DbResetOptionValues } from './option_values.js'
 
-export interface ResetOptions {
-  force?: boolean
-  json?: boolean
-}
-
-const discardLocalDatabase = async (error: LocalDatabaseStartError, options: ResetOptions) => {
+const discardLocalDatabase = async (error: LocalDatabaseStartError, options: DbResetOptionValues) => {
   const { directory } = error
   const { force, json } = options
 
@@ -25,14 +21,10 @@ const discardLocalDatabase = async (error: LocalDatabaseStartError, options: Res
 
     log(error.summary)
 
-    const { confirmed } = await inquirer.prompt<{ confirmed: boolean }>([
-      {
-        type: 'confirm',
-        name: 'confirmed',
-        message: `Delete ${directory} and start from an empty database?`,
-        default: false,
-      },
-    ])
+    const confirmed = await confirm({
+      message: `Delete ${directory} and start from an empty database?`,
+      default: false,
+    })
 
     if (!confirmed) {
       log('Reset cancelled.')
@@ -49,7 +41,7 @@ const discardLocalDatabase = async (error: LocalDatabaseStartError, options: Res
   }
 }
 
-export const reset = async (options: ResetOptions, command: BaseCommand) => {
+export const reset = async (options: DbResetOptionValues, command: BaseCommand) => {
   const { json } = options
   const buildDir = command.netlify.site.root ?? command.project.root ?? command.project.baseDirectory
   if (!buildDir) {

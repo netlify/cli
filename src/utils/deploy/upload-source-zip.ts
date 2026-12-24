@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path'
 import type { PathLike } from 'node:fs'
 import { platform } from 'node:os'
 
-import execa, { ExecaError } from 'execa'
+import execa, { type ExecaError } from 'execa'
 import fetch from 'node-fetch'
 
 import { log, warn } from '../command-helpers.js'
@@ -18,27 +18,35 @@ interface UploadSourceZipOptions {
 }
 
 const DEFAULT_IGNORE_PATTERNS = [
-  'node_modules*',
-  '.git*',
-  '.netlify*',
-  '.next*',
-  'dist*',
-  'build*',
-  '.nuxt*',
-  '.output*',
-  '.vercel*',
-  '__pycache__*',
-  '.venv*',
+  'node_modules/*',
+  '.git',
+  '.git/*',
+  '.git-credentials',
+  '.git-credentials.lock',
+  '.gitconfig',
+  '.gitconfig.lock',
+  '.gitcookies',
+  '.netlify/*',
+  '.next/*',
+  'dist/*',
+  'build/*',
+  '.nuxt/*',
+  '.output/*',
+  '.vercel/*',
+  '__pycache__/*',
+  '.venv/*',
   '.env',
   '.DS_Store',
   'Thumbs.db',
   '*.log',
-  '.nyc_output*',
-  'coverage*',
-  '.cache*',
-  '.tmp*',
-  '.temp*',
+  '.nyc_output/*',
+  'coverage/*',
+  '.cache/*',
+  '.tmp/*',
+  '.temp/*',
 ]
+
+const isExecaError = (error: unknown): error is ExecaError => error instanceof Error && 'command' in error
 
 const createSourceZip = async ({
   sourceDir,
@@ -79,13 +87,9 @@ const createSourceZip = async ({
       cwd: sourceDir,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
-  } catch (_baseErr) {
-    let message = 'zip command failed'
-    if (_baseErr instanceof Error && 'command' in _baseErr) {
-      const baseErr = _baseErr as ExecaError
-      message = `${baseErr.shortMessage}\n\n${baseErr.all ?? ''}`
-    }
-    throw new Error(message, { cause: _baseErr })
+  } catch (error) {
+    const message = isExecaError(error) ? `${error.shortMessage}\n\n${error.all ?? ''}` : 'zip command failed'
+    throw new Error(message, { cause: error })
   }
 
   return zipPath
