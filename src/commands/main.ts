@@ -91,9 +91,6 @@ process.stderr.on('error', exitIfBrokenPipe)
 let isHandlingUncaughtException = false
 
 process.on('uncaughtException', async (err: AddressInUseError | Error) => {
-  if (isBrokenPipe(err)) {
-    exit(0)
-  }
   if (isHandlingUncaughtException) {
     process.exit(1)
   }
