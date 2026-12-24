@@ -170,7 +170,7 @@ const writeOrExit = (stream: NodeJS.WriteStream, chunk: string) => {
     stream.write(chunk)
   } catch (err) {
     if (isBrokenPipe(err)) {
-      process.exit(0)
+      exit(0)
     }
     throw err
   }

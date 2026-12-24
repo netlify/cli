@@ -1,6 +1,12 @@
 import { describe, expect, test, vi } from 'vitest'
 
-import { USER_AGENT, getRequestUserAgent, isBrokenPipe, log, normalizeConfig } from '../../../src/utils/command-helpers.js'
+import {
+  USER_AGENT,
+  getRequestUserAgent,
+  isBrokenPipe,
+  log,
+  normalizeConfig,
+} from '../../../src/utils/command-helpers.js'
 import { createConfig } from '../../integration/utils/config.js'
 
 describe('normalizeConfig', () => {

@@ -80,7 +80,7 @@ const SYSTEM_INFO_TIMEOUT = 5_000
 
 const exitIfBrokenPipe = (err: NodeJS.ErrnoException) => {
   if (isBrokenPipe(err)) {
-    process.exit(0)
+    exit(0)
   }
   throw err
 }
@@ -92,7 +92,7 @@ let isHandlingUncaughtException = false
 
 process.on('uncaughtException', async (err: AddressInUseError | Error) => {
   if (isBrokenPipe(err)) {
-    process.exit(0)
+    exit(0)
   }
   if (isHandlingUncaughtException) {
     process.exit(1)
