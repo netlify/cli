@@ -75,6 +75,32 @@ test('Populates build_data.bootstrapVersion for v2 functions on direct-zip path'
   })
 })
 
+test('Sends the event subscriptions of functions that export event handlers', async (t) => {
+  await withSiteBuilder(t, async (builder) => {
+    await builder
+      .withNetlifyToml({ config: { functions: { directory: 'functions' } } })
+      .withContentFile({
+        path: 'functions/on-form.mjs',
+        content: 'export default { formSubmitted() {}, fetch() { return new Response("Hello") } }',
+      })
+      .withFunction({
+        path: 'hello.js',
+        runtimeAPIVersion: 2,
+        handler: (_req: Request) => new Response('Hello'),
+      })
+      .build()
+
+    const { fnConfig } = await hashFns(new BaseCommand(), [path.join(builder.directory, 'functions')], {
+      tmpDir: temporaryDirectory(),
+      concurrentHash: DEFAULT_CONCURRENT_HASH,
+      statusCb: () => undefined,
+    })
+
+    expect(fnConfig?.['on-form'].event_subscriptions).toStrictEqual(['submission_created', 'fetch'])
+    expect(fnConfig?.hello.event_subscriptions).toBeUndefined()
+  })
+})
+
 const withServerEntry = async (builder: { directory: string }, directory = 'netlify/server') => {
   const serverDir = path.join(builder.directory, directory)
 

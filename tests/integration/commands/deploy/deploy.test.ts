@@ -1158,6 +1158,34 @@ describe.concurrent('deploy command', () => {
     })
   })
 
+  test('should send event subscriptions for functions bundled by the build', async (t) => {
+    await withMockDeploy(async (mockApi, deployState) => {
+      await withSiteBuilder(t, async (builder) => {
+        await builder
+          .withNetlifyToml({
+            config: {
+              build: { publish: 'out' },
+              functions: { directory: 'functions' },
+            },
+          })
+          .withContentFile({
+            path: 'out/index.html',
+            content: 'Hello world',
+          })
+          .withContentFile({
+            path: 'functions/on-form.mjs',
+            content: 'export default { formSubmitted() {} }',
+          })
+          .build()
+
+        await callCli(['deploy', '--json'], getCLIOptions({ apiUrl: mockApi.apiUrl, builder })).then(parseDeploy)
+
+        const body = deployState.getDeployBody()
+        expect(body?.functions_config?.['on-form']).toMatchObject({ event_subscriptions: ['submission_created'] })
+      })
+    })
+  })
+
   test('should deploy pre-bundled functions when a valid manifest file is found', async (t) => {
     await withMockDeploy(async (mockApi, deployState) => {
       const bundledFunctionPath = path.join(__dirname, '../../assets', 'bundled-function-1.zip')
