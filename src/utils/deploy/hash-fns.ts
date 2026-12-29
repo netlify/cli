@@ -179,6 +179,7 @@ const trafficRulesConfig = (trafficRules?: TrafficRules) => {
 
 const toFunctionConfigPayload = (func: FunctionResult) => ({
   display_name: func.displayName,
+  event_subscriptions: func.eventSubscriptions,
   excluded_routes: func.excludedRoutes,
   generator: func.generator,
   memory: func.memory,
