@@ -20,6 +20,8 @@ import { ServerHandler } from '@netlify/server-dev'
 
 import { runBeforeProcessExit } from './shell.js'
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
+
+import type { ConnectionsContext } from '../lib/connections/index.js'
 import type { MatchResult } from '@netlify/redirect-matcher'
 import { parse as parseContentType } from 'content-type'
 import generateETag from 'etag'
@@ -1057,6 +1059,7 @@ export const getProxyUrl = function (settings: Pick<ServerSettings, 'https' | 'p
 export const startProxy = async function ({
   accountId,
   aiGatewayContext,
+  connectionsContext,
   api,
   blobsContext,
   command,
@@ -1081,6 +1084,7 @@ export const startProxy = async function ({
 }: {
   accountId: string | undefined
   aiGatewayContext?: AIGatewayContext | null
+  connectionsContext?: ConnectionsContext | null
   api?: NetlifyOptions['api'] | undefined
   blobsContext?: BlobsContextWithEdgeAccess | undefined
   command: BaseCommand
@@ -1119,6 +1123,7 @@ export const startProxy = async function ({
     edgeFunctionsProxy = await initializeEdgeFunctionsProxy({
       accountId,
       aiGatewayContext,
+      connectionsContext,
       blobsContext,
       command,
       config,

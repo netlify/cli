@@ -26,6 +26,8 @@ import type { BlobsContextWithEdgeAccess } from '../blobs/blobs.js'
 import { headers as efHeaders } from '../edge-functions/headers.js'
 import { getGeoLocation } from '../geo-location.js'
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
+
+import type { ConnectionsContext } from '../connections/index.js'
 import type { LocalState, SiteInfo } from '../../utils/types.js'
 
 import { handleBackgroundFunction, handleBackgroundFunctionResult } from './background.js'
@@ -301,6 +303,7 @@ const getFunctionsServer = (options: GetFunctionsServerOptions) => {
 export const startFunctionsServer = async (
   options: {
     aiGatewayContext?: AIGatewayContext | null
+    connectionsContext?: ConnectionsContext | null
     blobsContext: BlobsContextWithEdgeAccess
     command: BaseCommand
     config: NormalizedCachedConfigConfig
@@ -319,6 +322,7 @@ export const startFunctionsServer = async (
 ): Promise<FunctionsRegistry | undefined> => {
   const {
     aiGatewayContext,
+    connectionsContext,
     blobsContext,
     capabilities,
     command,
@@ -385,6 +389,7 @@ export const startFunctionsServer = async (
 
   const functionsRegistry = new FunctionsRegistry({
     aiGatewayContext,
+    connectionsContext,
     blobsContext,
     capabilities,
     config,

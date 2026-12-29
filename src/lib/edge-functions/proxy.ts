@@ -5,6 +5,8 @@ import { join, resolve } from 'path'
 
 import * as bundler from '@netlify/edge-bundler'
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
+
+import type { ConnectionsContext } from '../connections/index.js'
 import getAvailablePort from 'get-port'
 
 import type BaseCommand from '../../commands/base-command.js'
@@ -79,6 +81,7 @@ const createAccountInfoHeader = ({ id }: { id: string | undefined }) => {
 export const initializeProxy = async ({
   accountId,
   aiGatewayContext,
+  connectionsContext,
   blobsContext,
   command,
   config,
@@ -102,6 +105,7 @@ export const initializeProxy = async ({
 }: {
   accountId: string | undefined
   aiGatewayContext?: AIGatewayContext | null
+  connectionsContext?: ConnectionsContext | null
   blobsContext?: BlobsContextWithEdgeAccess | undefined
   command: BaseCommand
   config: NormalizedCachedConfigConfig
@@ -187,6 +191,11 @@ export const initializeProxy = async ({
     }
 
     req[headersSymbol] = {
+      // Set here rather than on req.headers: an unmatched request carries
+      // those on to the framework server or an external proxy rule.
+      ...(connectionsContext
+        ? { [headers.Connections]: Buffer.from(JSON.stringify(connectionsContext)).toString('base64') }
+        : {}),
       [headers.FeatureFlags]: getFeatureFlagsHeader(runtimeFeatureFlags),
       [headers.ForwardedProtocol]: `${protocol}:`,
       [headers.Functions]: functionNames.join(','),

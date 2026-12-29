@@ -1,5 +1,7 @@
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
 
+import type { ConnectionsContext } from '../lib/connections/index.js'
+
 import type BaseCommand from '../commands/base-command.js'
 import type { NetlifyOptions, NetlifySite } from '../commands/types.js'
 import type { BlobsContextWithEdgeAccess } from '../lib/blobs/blobs.js'
@@ -46,6 +48,7 @@ export const generateInspectSettings = (
 export const startProxyServer = async ({
   accountId,
   aiGatewayContext,
+  connectionsContext,
   api,
   blobsContext,
   command,
@@ -71,6 +74,7 @@ export const startProxyServer = async ({
 }: {
   accountId: string | undefined
   aiGatewayContext?: AIGatewayContext | null
+  connectionsContext?: ConnectionsContext | null
   api?: NetlifyOptions['api']
   blobsContext?: BlobsContextWithEdgeAccess
   command: BaseCommand
@@ -97,6 +101,7 @@ export const startProxyServer = async ({
 }) => {
   const url = await startProxy({
     aiGatewayContext,
+    connectionsContext,
     blobsContext,
     command,
     config,

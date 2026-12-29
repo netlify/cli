@@ -3,6 +3,7 @@ import { join } from 'path'
 import { parseAIGatewayContext, setupAIGateway } from '@netlify/ai/bootstrap'
 
 import { getBlobsContextWithEdgeAccess } from '../../lib/blobs/blobs.js'
+import { setupConnections } from '../../lib/connections/index.js'
 import { startFunctionsServer } from '../../lib/functions/server.js'
 import { NETLIFYDEVLOG, log } from '../../utils/command-helpers.js'
 import { printBanner } from '../../utils/dev-server-banner.js'
@@ -51,6 +52,10 @@ export const functionsServe = async (options: FunctionsServeOptionValues, comman
     log(`${NETLIFYDEVLOG} AI Gateway is disabled for this account`)
   }
 
+  const connections = options.offline
+    ? null
+    : await setupConnections({ api, apiOpts: command.netlify.apiOpts, env, siteID: site.id })
+
   injectEnvVariables(env)
 
   const functionsPort = await acquirePort({
@@ -70,6 +75,7 @@ export const functionsServe = async (options: FunctionsServeOptionValues, comman
   await startFunctionsServer({
     loadDistFunctions: process.env.NETLIFY_FUNCTIONS_SERVE_LOAD_DIST_FUNCTIONS === 'true',
     aiGatewayContext,
+    connectionsContext: connections?.context ?? null,
     blobsContext,
     config,
     debug: options.debug,

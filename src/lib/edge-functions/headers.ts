@@ -2,6 +2,7 @@ import { Buffer } from 'buffer'
 
 export const headers = {
   AIGateway: 'x-nf-ai-gateway',
+  Connections: 'x-nf-connections',
   BlobsInfo: 'x-nf-blobs-info',
   DeployID: 'x-nf-deploy-id',
   DeployContext: 'x-nf-deploy-context',

@@ -2,6 +2,7 @@ import execa from 'execa'
 
 import { parseAIGatewayContext, setupAIGateway } from '@netlify/ai/bootstrap'
 
+import { setupConnections } from '../../lib/connections/index.js'
 import { NETLIFYDEVLOG, log } from '../../utils/command-helpers.js'
 import { getDotEnvVariables, getSiteInformation, injectEnvVariables } from '../../utils/dev.js'
 import { getEnvelopeEnv } from '../../utils/env/index.js'
@@ -46,9 +47,15 @@ export const devExec = async (cmd: string, options: DevExecOptionValues, command
     log(`${NETLIFYDEVLOG} AI Gateway is disabled for this account`)
   }
 
+  const connections = await setupConnections({ api, apiOpts: command.netlify.apiOpts, env, siteID: site.id })
+
   injectEnvVariables(env)
 
-  await execa(cmd, command.args.slice(1), {
-    stdio: 'inherit',
-  })
+  try {
+    await execa(cmd, command.args.slice(1), {
+      stdio: 'inherit',
+    })
+  } finally {
+    connections?.close()
+  }
 }
