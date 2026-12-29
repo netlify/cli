@@ -100,7 +100,13 @@ export const createFormSubmissionHandler = function ({
         encoding: ct.parameters.charset,
       })
 
-      fields = Object.fromEntries(new URLSearchParams(bodyData.toString()))
+      const params = new URLSearchParams(bodyData.toString())
+      fields = Object.fromEntries(
+        Array.from(new Set(params.keys()), (name) => {
+          const values = params.getAll(name)
+          return [name, values.length > 1 ? values : values[0]]
+        }),
+      )
     } else if (ct.type === 'multipart/form-data') {
       try {
         ;[fields, files] = await new Promise<[FormFields, FormFiles]>((resolve, reject) => {
