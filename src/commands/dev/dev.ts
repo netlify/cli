@@ -20,6 +20,7 @@ import {
 import detectServerSettings, { getConfigWithPlugins } from '../../utils/detect-server-settings.js'
 import { parseAIGatewayContext, setupAIGateway } from '@netlify/ai/bootstrap'
 
+import { type Connections, setupConnections } from '../../lib/connections/index.js'
 import { UNLINKED_SITE_MOCK_ID, getDotEnvVariables, getSiteInformation, injectEnvVariables } from '../../utils/dev.js'
 import { runBeforeProcessExit } from '../../utils/shell.js'
 import { getEnvelopeEnv } from '../../utils/env/index.js'
@@ -185,6 +186,18 @@ export const dev = async (options: DevOptionValues, command: BaseCommand) => {
     log(`${NETLIFYDEVLOG} AI Gateway is disabled for this account`)
   }
 
+  let connections: Connections | null = null
+  if (!(options.offline || options.offlineEnv)) {
+    connections = await setupConnections({ api, apiOpts: command.netlify.apiOpts, env, siteID: site.id })
+    if (connections) {
+      const { close } = connections
+      runBeforeProcessExit(() => {
+        close()
+        return Promise.resolve()
+      })
+    }
+  }
+
   injectEnvVariables(env)
 
   const programmaticNetlifyDev = await startProgrammaticNetlifyDev({
@@ -260,6 +273,7 @@ export const dev = async (options: DevOptionValues, command: BaseCommand) => {
 
   const functionsRegistry = await startFunctionsServer({
     aiGatewayContext,
+    connectionsContext: connections?.context ?? null,
     blobsContext,
     command,
     config: mutatedConfig,
@@ -301,6 +315,7 @@ export const dev = async (options: DevOptionValues, command: BaseCommand) => {
 
   await startProxyServer({
     aiGatewayContext,
+    connectionsContext: connections?.context ?? null,
     api,
     blobsContext,
     command,

@@ -9,6 +9,7 @@ import {
   getBlobsContextWithEdgeAccess,
 } from '../../lib/blobs/blobs.js'
 import { promptEditorHelper } from '../../lib/edge-functions/editor-helper.js'
+import { setupConnections } from '../../lib/connections/index.js'
 import { startFunctionsServer } from '../../lib/functions/server.js'
 import { printBanner } from '../../utils/dev-server-banner.js'
 import {
@@ -91,6 +92,10 @@ export const serve = async (options: ServeOptionValues, command: BaseCommand) =>
     log(`${NETLIFYDEVLOG} AI Gateway is disabled for this account`)
   }
 
+  const connections = options.offline
+    ? null
+    : await setupConnections({ api, apiOpts: command.netlify.apiOpts, env, siteID: site.id })
+
   injectEnvVariables(env)
   await promptEditorHelper({ chalk, config, log, NETLIFYDEVLOG, repositoryRoot, state })
 
@@ -154,6 +159,7 @@ export const serve = async (options: ServeOptionValues, command: BaseCommand) =>
   process.env[BLOBS_CONTEXT_VARIABLE] = encodeBlobsContext(runtimeBlobsContext)
 
   const functionsRegistry = await startFunctionsServer({
+    connectionsContext: connections?.context ?? null,
     blobsContext: runtimeBlobsContext,
     command,
     config: mergedConfig,
@@ -192,6 +198,7 @@ export const serve = async (options: ServeOptionValues, command: BaseCommand) =>
   // @ts-expect-error FIXME: `serve` has no `--edge-inspect` or `--edge-inspect-brk` options
   const inspectSettings = generateInspectSettings(options.edgeInspect, options.edgeInspectBrk)
   const url = await startProxyServer({
+    connectionsContext: connections?.context ?? null,
     blobsContext: runtimeBlobsContext,
     command,
     config: mergedConfig,

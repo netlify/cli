@@ -26,6 +26,8 @@ import { BACKGROUND_FUNCTIONS_WARNING } from '../log.js'
 import { getPathInProject } from '../settings.js'
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
 
+import type { ConnectionsContext } from '../connections/index.js'
+
 import NetlifyFunction, { type FunctionsSettings } from './netlify-function.js'
 import runtimes, { type BaseBuildResult, type BuildCache } from './runtimes/index.js'
 
@@ -72,6 +74,7 @@ export class FunctionsRegistry {
    * Context object for Netlify AI Gateway
    */
   private aiGatewayContext?: AIGatewayContext | null
+  private connectionsContext?: ConnectionsContext | null
 
   private buildCommandCache?: BuildCache
   private capabilities: {
@@ -91,6 +94,7 @@ export class FunctionsRegistry {
 
   constructor({
     aiGatewayContext,
+    connectionsContext,
     blobsContext,
     capabilities,
     config,
@@ -106,6 +110,7 @@ export class FunctionsRegistry {
     timeouts,
   }: {
     aiGatewayContext?: AIGatewayContext | null
+    connectionsContext?: ConnectionsContext | null
     blobsContext: BlobsContextWithEdgeAccess
     buildCache?: Record<string, unknown>
     capabilities: {
@@ -134,6 +139,7 @@ export class FunctionsRegistry {
     this.settings = settings
     this.blobsContext = blobsContext
     this.aiGatewayContext = aiGatewayContext
+    this.connectionsContext = connectionsContext
     this.deployEnvironment = deployEnvironment ?? []
 
     /**
@@ -562,6 +568,7 @@ export class FunctionsRegistry {
 
         const func = new NetlifyFunction({
           aiGatewayContext: this.aiGatewayContext,
+          connectionsContext: this.connectionsContext,
           blobsContext: this.blobsContext,
           config: this.config,
           mainFile,

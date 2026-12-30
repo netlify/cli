@@ -65,7 +65,7 @@
     "@netlify/dev-utils": "^6.1.1",
     "@netlify/edge-bundler": "^16.2.1",
     "@netlify/edge-functions": "^4.0.3",
-    "@netlify/edge-functions-bootstrap": "^4.1.0",
+    "@netlify/edge-functions-bootstrap": "^4.2.0",
     "@netlify/headers-parser": "^10.1.1",
     "@netlify/images": "^2.0.5",
     "@netlify/local-functions-proxy": "^2.0.3",

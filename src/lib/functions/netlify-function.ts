@@ -10,6 +10,8 @@ import { logAndThrowError, type NormalizedCachedConfigConfig } from '../../utils
 import { BACKGROUND } from '../../utils/functions/get-functions.js'
 import { type BlobsContextWithEdgeAccess, getBlobsEventProperty } from '../blobs/blobs.js'
 import type { AIGatewayContext } from '@netlify/ai/bootstrap'
+
+import type { ConnectionsContext } from '../connections/index.js'
 import type { ServerSettings } from '../../utils/types.js'
 
 import type { BaseBuildResult, BuildCache, InvokeFunctionResult, Runtime } from './runtimes/index.js'
@@ -47,6 +49,7 @@ const getNextRun = function (schedule: string) {
 
 export default class NetlifyFunction<BuildResult extends BaseBuildResult> {
   private readonly aiGatewayContext?: AIGatewayContext | null
+  private readonly connectionsContext?: ConnectionsContext | null
   private readonly blobsContext: BlobsContextWithEdgeAccess
   private readonly config: NormalizedCachedConfigConfig
   private readonly deployEnvironment: { key: string; value: string; isSecret: boolean }[]
@@ -94,6 +97,7 @@ export default class NetlifyFunction<BuildResult extends BaseBuildResult> {
 
   constructor({
     aiGatewayContext,
+    connectionsContext,
     blobsContext,
     config,
     deployEnvironment,
@@ -109,6 +113,7 @@ export default class NetlifyFunction<BuildResult extends BaseBuildResult> {
     timeoutSynchronous,
   }: {
     aiGatewayContext?: AIGatewayContext | null
+    connectionsContext?: ConnectionsContext | null
     blobsContext: BlobsContextWithEdgeAccess
     config: NormalizedCachedConfigConfig
     deployEnvironment: { key: string; value: string; isSecret: boolean }[]
@@ -124,6 +129,7 @@ export default class NetlifyFunction<BuildResult extends BaseBuildResult> {
     timeoutSynchronous?: number
   }) {
     this.aiGatewayContext = aiGatewayContext
+    this.connectionsContext = connectionsContext
     this.blobsContext = blobsContext
     this.config = config
     this.deployEnvironment = deployEnvironment ?? []
@@ -312,6 +318,11 @@ export default class NetlifyFunction<BuildResult extends BaseBuildResult> {
     if (this.aiGatewayContext) {
       const payload = JSON.stringify(this.aiGatewayContext)
       event.aiGateway = Buffer.from(payload).toString('base64')
+    }
+
+    if (this.connectionsContext) {
+      const payload = JSON.stringify(this.connectionsContext)
+      event.connections = Buffer.from(payload).toString('base64')
     }
 
     try {
