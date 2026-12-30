@@ -1,6 +1,12 @@
 import { Buffer } from 'buffer'
+import { mkdtemp, readFile, rm } from 'fs/promises'
 import http from 'http'
+import https from 'https'
 import type { AddressInfo } from 'net'
+import { tmpdir } from 'os'
+import { join } from 'path'
+
+import execa from 'execa'
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
@@ -13,6 +19,53 @@ interface Seen {
   apiKey?: string
   private?: string
   url?: string
+}
+
+const startTLSUpstream = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'nf-connections-'))
+  await execa('openssl', [
+    'req',
+    '-x509',
+    '-out',
+    join(dir, 'cert.pem'),
+    '-keyout',
+    join(dir, 'key.pem'),
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-sha256',
+    '-subj',
+    '/CN=localhost',
+    '-addext',
+    'subjectAltName=IP:127.0.0.1',
+  ])
+
+  const [cert, key] = await Promise.all([
+    readFile(join(dir, 'cert.pem'), 'utf-8'),
+    readFile(join(dir, 'key.pem'), 'utf-8'),
+  ])
+
+  const seen: Seen = {}
+  const server = https.createServer({ cert, key }, (req, res) => {
+    seen.authorization = req.headers.authorization
+    seen.url = req.url
+    res.writeHead(200).end('ok')
+  })
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+
+  const { port } = server.address() as AddressInfo
+
+  return {
+    seen,
+    agent: new https.Agent({ ca: cert }),
+    url: `https://127.0.0.1:${port.toString()}/runtime/`,
+    close: () => {
+      server.close()
+      void rm(dir, { force: true, recursive: true })
+    },
+  }
 }
 
 describe('startLocalGateway', () => {
@@ -171,6 +224,36 @@ describe('startLocalGateway', () => {
 
     expect(status).toBe(400)
     expect(seen.url).toBeUndefined()
+  })
+
+  test('forwards through the proxy agent when one is configured', async () => {
+    const tls = await startTLSUpstream()
+
+    let used = false
+    const connect = tls.agent.createConnection.bind(tls.agent)
+    tls.agent.createConnection = (...args: Parameters<typeof connect>) => {
+      used = true
+      return connect(...args)
+    }
+
+    const proxied = await startLocalGateway({
+      gatewayURL: tls.url,
+      token: () => Promise.resolve(TOKEN),
+      agent: tls.agent,
+    })
+
+    const response = await fetch(new URL('resend/emails', proxied.url), {
+      headers: { authorization: `Bearer ${proxied.nonce}` },
+    })
+
+    proxied.close()
+    tls.close()
+
+    expect(used).toBe(true)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('ok')
+    expect(tls.seen.authorization).toBe(`Bearer ${TOKEN}`)
+    expect(tls.seen.url).toBe('/runtime/resend/emails')
   })
 
   test('listens on the loopback address it advertises', () => {

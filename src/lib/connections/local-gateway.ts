@@ -12,7 +12,6 @@ interface SwappedRequest {
   search: string
 }
 
-// Hop-by-hop headers are this connection's, not the next one's.
 const HOP_BY_HOP = [
   'connection',
   'proxy-connection',
@@ -179,14 +178,14 @@ export interface LocalGateway {
   close: () => void
 }
 
-// The gateway token stays in this process: what user code holds is a nonce
-// that works nowhere else.
 export const startLocalGateway = async ({
   gatewayURL,
   token,
+  agent,
 }: {
   gatewayURL: string
   token: () => Promise<string>
+  agent?: https.Agent
 }): Promise<LocalGateway> => {
   const nonce = randomBytes(32).toString('base64url')
   const base = new URL(gatewayURL)
@@ -230,7 +229,11 @@ export const startLocalGateway = async ({
 
         const upstream = (target.protocol === 'http:' ? http : https).request(
           target,
-          { method: req.method, headers: swapped.headers },
+          {
+            method: req.method,
+            headers: swapped.headers,
+            ...(target.protocol === 'https:' && agent ? { agent } : {}),
+          },
           (answer) => {
             const dropped = droppedHeaders(answer.headers)
             const forwarded = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !dropped.has(name)))

@@ -1,3 +1,5 @@
+import type https from 'node:https'
+
 import type { NetlifyOptions } from '../../commands/types.js'
 import { NETLIFYDEVWARN, chalk, log } from '../../utils/command-helpers.js'
 import type { EnvironmentVariables } from '../../utils/types.js'
@@ -84,7 +86,8 @@ export const setupConnections = async ({
     return remote.context.token
   }
 
-  const gateway = await startLocalGateway({ gatewayURL: remote.context.url, token: current })
+  const { agent } = apiOpts as { agent?: https.Agent }
+  const gateway = await startLocalGateway({ gatewayURL: remote.context.url, token: current, agent })
 
   const { context, unsupported } = localizeContext(remote.context, gateway.url, gateway.nonce)
 
