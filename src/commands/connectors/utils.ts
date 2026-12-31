@@ -142,7 +142,6 @@ const CONNECT_ACTIONS: Record<ConnectWith, (name: string) => string> = {
   fields: (name) => `enter your ${name} credentials`,
 }
 
-// What the person does on the page the link opens.
 export const connectSteps = ({ connectsWith: ways, name }: ProjectConnector, surface: Surface) => {
   const steps = `In the dialog that opens there, ${CONNECT_ACTIONS[ways[surface]](name)}.`
 
