@@ -8,28 +8,20 @@ import { projectFlag } from '../agents/output.js'
 import type BaseCommand from '../base-command.js'
 import type { ConnectorsConnectOptionValues } from './option_values.js'
 import type { ProjectConnector, Surface, SurfaceConnection } from './types.js'
-import { askSurface, connectUrl, fetchProjectConnector, hasProject, surfaceOf, SURFACE_USERS } from './utils.js'
+import { connectUrl, fetchProjectConnector, hasProject, surfaceOf, SURFACE_USERS } from './utils.js'
 
 const CONNECTED_INTERVAL = 2e3
 // 5 minutes
 const CONNECTED_TIMEOUT = 3e5
 
-const surfaceToConnect = async (
-  connector: ProjectConnector,
-  requested?: Surface,
-): Promise<SurfaceConnection | undefined> => {
-  if (requested) {
-    const surface = surfaceOf(connector, requested)
-    if (!surface) {
-      throw new Error(`${connector.name} can't be connected to ${SURFACE_USERS[requested]}.`)
-    }
-
-    return surface
+// Agent runs unless the live app is named: connecting that one reaches every visitor.
+const surfaceToConnect = (connector: ProjectConnector, requested: Surface = 'agent'): SurfaceConnection => {
+  const surface = surfaceOf(connector, requested)
+  if (!surface) {
+    throw new Error(`${connector.name} can't be connected to ${SURFACE_USERS[requested]}.`)
   }
 
-  const pending = connector.surfaces.filter(({ status }) => status !== 'connected')
-
-  return pending.length > 1 ? askSurface(connector, pending, `What should use ${connector.name}?`) : pending[0]
+  return surface
 }
 
 export const connectorsConnect = async (
@@ -48,18 +40,12 @@ export const connectorsConnect = async (
   }
 
   let connector: ProjectConnector
-  let target: SurfaceConnection | undefined
+  let target: SurfaceConnection
   try {
     connector = await fetchProjectConnector(command, service)
-    target = await surfaceToConnect(connector, options.surface)
+    target = surfaceToConnect(connector, options.surface)
   } catch (error_) {
     return logAndThrowError(`Failed to connect ${service}: ${(error_ as Error).message}`)
-  }
-
-  if (!target) {
-    logJson({ service: connector.service, status: 'connected' })
-    log(`${chalk.greenBright('Connected')}: ${connector.name} to ${siteInfo.name}`)
-    return
   }
 
   const { surface } = target

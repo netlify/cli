@@ -13,8 +13,8 @@ import { SURFACES } from './utils.js'
 
 const PROJECT_OPTION = ['--project <project>', 'project ID or name (if not in a linked directory)'] as const
 
-const surfaceOption = () =>
-  new Option('--surface <surface>', 'what uses the connector: agent runs or the live app').choices(SURFACES)
+const surfaceOption = (description = 'what uses the connector: agent runs or the live app') =>
+  new Option('--surface <surface>', description).choices(SURFACES)
 
 const resolvesProject = async (command: Command) => {
   const { netlify } = command as BaseCommand
@@ -52,15 +52,15 @@ Lists the connectors of the linked project or the one --project names. Anywhere 
     .argument('<service>', 'the connector to connect, such as `airtable`')
     .description(
       `Connect a service to a project
-Opens the project's Connectors page, where you sign in to the service, and waits for the connection.`,
+Opens the project's Connectors page, where you sign in to the service, and waits for the connection. Agent runs use it unless --surface runtime names the live app.`,
     )
-    .addOption(surfaceOption())
+    .addOption(surfaceOption('what uses the connector: agent runs (default) or the live app'))
     .option('--check', 'report whether the service is connected, without opening the page')
     .option('--json', 'output result as JSON')
     .option(...PROJECT_OPTION)
     .hook('preAction', resolvesProject)
     .addExamples([
-      'netlify connectors:connect airtable --surface agent',
+      'netlify connectors:connect airtable',
       'netlify connectors:connect airtable --surface runtime',
       'netlify connectors:connect airtable --surface runtime --check',
       'netlify connectors:connect airtable --project my-site-name',

@@ -42,7 +42,7 @@ netlify connectors:disconnect airtable --surface runtime
 ## `connectors:connect`
 
 Connect a service to a project
-Opens the project's Connectors page, where you sign in to the service, and waits for the connection.
+Opens the project's Connectors page, where you sign in to the service, and waits for the connection. Agent runs use it unless --surface runtime names the live app.
 
 **Usage**
 
@@ -60,14 +60,14 @@ netlify connectors:connect
 - `filter` (*string*) - For monorepos, specify the name of the application to run the command in
 - `json` (*boolean*) - output result as JSON
 - `project` (*string*) - project ID or name (if not in a linked directory)
-- `surface` (*agent | runtime*) - what uses the connector: agent runs or the live app
+- `surface` (*agent | runtime*) - what uses the connector: agent runs (default) or the live app
 - `debug` (*boolean*) - Print debugging information
 - `auth` (*string*) - Netlify auth token - can be used to run this command without logging in
 
 **Examples**
 
 ```bash
-netlify connectors:connect airtable --surface agent
+netlify connectors:connect airtable
 netlify connectors:connect airtable --surface runtime
 netlify connectors:connect airtable --surface runtime --check
 netlify connectors:connect airtable --project my-site-name

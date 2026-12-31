@@ -171,21 +171,36 @@ describe('connectors in a project', () => {
     })
   })
 
-  test('connectors:connect picks the one surface left to connect', async (t) => {
+  test('connectors:connect connects agent runs when no surface is named', async (t) => {
     await withCli(t, async (cli) => {
-      expect(await cli(['connectors:connect', 'airtable', '--json'], true)).toMatchObject({
+      expect(await cli(['connectors:connect', 'resend', '--json'], true)).toMatchObject({
         surface: 'agent',
-        url: pageUrl('airtable', 'agent'),
+        url: pageUrl('resend', 'agent'),
       })
     })
   })
 
-  test('connectors:connect asks which surface when both are left', async (t) => {
-    await withCli(t, async (cli) => {
-      await expect(cli(['connectors:connect', 'resend'])).rejects.toThrow(
-        'Resend serves agent runs and the live app. Pass --surface agent or --surface runtime.',
-      )
-    })
+  test('connectors:connect leaves the live app alone unless it is named', async (t) => {
+    const notion = {
+      service: 'notion',
+      name: 'Notion',
+      ...mine,
+      surfaces: [
+        { name: 'agent', ...mine },
+        { name: 'runtime', connected: false },
+      ],
+    }
+
+    await withCli(
+      t,
+      async (cli) => {
+        const output = (await cli(['connectors:connect', 'notion'])) as string
+
+        expect(output).toContain('Notion to agent runs of site-name')
+        expect(output).not.toContain('https://app.example.com')
+      },
+      { mockRoutes: [...baseRoutes, { path: CONNECTIONS_PATH, response: { connections: [notion] } }] },
+    )
   })
 
   test('connectors:connect --check reports a connection that has not landed', async (t) => {
