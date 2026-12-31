@@ -170,6 +170,22 @@ describe('connectors in a project', () => {
     })
   })
 
+  test('connectors:connect points at the row of a connection that needs reconnecting', async (t) => {
+    const linear = { service: 'linear', name: 'Linear', connected: true, needs_reconsent: true }
+
+    await withCli(
+      t,
+      async (cli) => {
+        expect(await cli(['connectors:connect', 'linear', '--json'], true)).toMatchObject({
+          status: 'pending',
+          user_next_steps:
+            "Open the URL. In Linear's row there, choose Reconnect Linear, then sign in to Linear and approve access.",
+        })
+      },
+      { mockRoutes: [...baseRoutes, { path: CONNECTIONS_PATH, response: { connections: [linear] } }] },
+    )
+  })
+
   test('connectors:connect says to enter credentials for a service that takes several', async (t) => {
     const snowflake = { service: 'snowflake', name: 'Snowflake', connected: false, auth: 'token', auth_style: 'fields' }
 

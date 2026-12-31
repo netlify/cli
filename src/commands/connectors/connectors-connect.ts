@@ -66,7 +66,7 @@ export const connectorsConnect = async (
   }
 
   const url = connectUrl(siteInfo.name, connector, surface)
-  const steps = connectSteps(connector, surface)
+  const steps = connectSteps(connector, target)
   const checkCommand = `netlify connectors:connect ${connector.service} --surface ${surface} --check${projectFlag(options.project)}`
 
   log(`Opening the Connectors page of ${siteInfo.name} to connect ${connector.name}:`)

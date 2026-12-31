@@ -86,8 +86,8 @@ const toSurfaceConnection = (surface: Surface, state: ApiConnectionState): Surfa
   connected_at: state.connected_at ?? null,
 })
 
-const connectsWith = (state: ApiConnectionState | undefined, style: ApiSiteConnection['auth_style']): ConnectWith => {
-  if (style === 'fields') {
+const connectsWith = (state: ApiConnectionState | undefined, fields = false): ConnectWith => {
+  if (fields) {
     return 'fields'
   }
 
@@ -105,8 +105,9 @@ const toProjectConnector = (connection: ApiSiteConnection): ProjectConnector => 
     name: connection.name ?? connection.service,
     surfaces: [toSurfaceConnection('agent', agent), ...(runtime ? [toSurfaceConnection('runtime', runtime)] : [])],
     connectsWith: {
-      agent: connectsWith(agent, connection.auth_style),
-      runtime: connectsWith(runtime, connection.auth_style),
+      // The page asks for a form of credentials for agent runs only.
+      agent: connectsWith(agent, connection.auth_style === 'fields'),
+      runtime: connectsWith(runtime),
     },
   }
 }
@@ -142,8 +143,16 @@ const CONNECT_ACTIONS: Record<ConnectWith, (name: string) => string> = {
   fields: (name) => `enter your ${name} credentials`,
 }
 
-export const connectSteps = ({ connectsWith: ways, name }: ProjectConnector, surface: Surface) => {
-  const steps = `In the dialog that opens there, ${CONNECT_ACTIONS[ways[surface]](name)}.`
+export const connectSteps = (
+  { connectsWith: ways, name }: ProjectConnector,
+  { status, surface }: SurfaceConnection,
+) => {
+  const action = CONNECT_ACTIONS[ways[surface]](name)
+  // A connection that stopped working keeps its row, and the page opens that row, not the dialog.
+  const steps =
+    status === 'needs_reconnecting'
+      ? `In ${name}'s row there, choose Reconnect ${name}, then ${action}.`
+      : `In the dialog that opens there, ${action}.`
 
   return surface === 'runtime' ? `${steps} Only a team owner can connect the live app.` : steps
 }
