@@ -171,6 +171,26 @@ describe('connectors in a project', () => {
     })
   })
 
+  test('connectors:connect names the project when its config only resolves offline', async (t) => {
+    const missingBase = { ...siteInfo, build_settings: { base: 'not-in-this-folder' } }
+
+    await withCli(
+      t,
+      async (cli) => {
+        expect(await cli(['connectors:connect', 'resend', '--json'], true)).toMatchObject({
+          url: pageUrl('resend', 'agent'),
+        })
+        expect(await cli(['connectors:list'])).toContain('Connectors of site-name')
+      },
+      {
+        mockRoutes: [
+          { path: 'sites/site_id', response: missingBase },
+          ...routes.filter(({ path }) => path !== 'sites/site_id'),
+        ],
+      },
+    )
+  })
+
   test('connectors:connect connects agent runs when no surface is named', async (t) => {
     await withCli(t, async (cli) => {
       expect(await cli(['connectors:connect', 'resend', '--json'], true)).toMatchObject({

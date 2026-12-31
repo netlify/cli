@@ -68,8 +68,8 @@ const requiresSiteInfoWithProject = async (command: Command) => {
   // Verify site access
   try {
     const siteData = await api.getSite({ siteId })
-    // Update siteInfo if we haven't already
-    if (!baseCommand.netlify.siteInfo.id) {
+    // Config that only resolved offline leaves siteInfo with an ID and nothing else.
+    if (!baseCommand.netlify.siteInfo.name) {
       baseCommand.netlify.siteInfo = siteData as SiteInfo
     }
   } catch (error_) {
