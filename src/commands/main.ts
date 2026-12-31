@@ -35,6 +35,7 @@ import { createCloneCommand } from './clone/index.js'
 import { createCreateCommand } from './create/index.js'
 import { createCurlCommand } from './curl/index.js'
 import { createCompletionCommand } from './completion/index.js'
+import { createConnectorsCommand } from './connectors/index.js'
 import { createDeployCommand } from './deploy/index.js'
 import { createDevCommand } from './dev/index.js'
 import { createDevExecCommand } from './dev-exec/index.js'
@@ -68,6 +69,7 @@ export const CI_FORCED_COMMANDS = {
   'env:clone': { options: '--force', description: 'Bypasses prompts & Force the command to run.' },
   'blobs:set': { options: '--force', description: 'Bypasses prompts & Force the command to run.' },
   'blobs:delete': { options: '--force', description: 'Bypasses prompts & Force the command to run.' },
+  'connectors:disconnect': { options: '--force', description: 'Bypasses prompts & Force the command to run.' },
   init: {
     options: '--force',
     description: 'Reinitialize CI hooks if the linked project is already configured to use CI',
@@ -278,6 +280,7 @@ export const createMainCommand = (): BaseCommand => {
   createLogsCommand(program)
   createDatabaseCommand(program)
   createAgentsCommand(program)
+  createConnectorsCommand(program)
   createGitCredentialCommand(program)
 
   program.setAnalyticsPayload({ didEnableCompileCache })

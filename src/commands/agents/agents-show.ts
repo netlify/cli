@@ -3,7 +3,7 @@ import { startSpinner, stopSpinner } from '../../lib/spinner.js'
 import type BaseCommand from '../base-command.js'
 import type { AgentsShowOptionValues } from './option_values.js'
 import type { AgentRunner, AgentRunnerSession } from './types.js'
-import { shellQuote } from './output.js'
+import { projectFlag } from './output.js'
 import { formatDate, formatDuration, formatStatus, getAgentName } from './utils.js'
 
 export const agentsShow = async (id: string, options: AgentsShowOptionValues, command: BaseCommand) => {
@@ -147,7 +147,7 @@ export const agentsShow = async (id: string, options: AgentsShowOptionValues, co
 
     log(``)
     log(chalk.bold('Actions:'))
-    const project = options.project ? ` --project ${shellQuote(options.project)}` : ''
+    const project = projectFlag(options.project)
     const run = (subcommand: string, rest = '') => `netlify agents:${subcommand} ${agentRunner.id}${rest}${project}`
 
     if (agentRunner.state === 'running' || agentRunner.state === 'new') {

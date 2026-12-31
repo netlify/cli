@@ -81,6 +81,17 @@ Generate shell completion script
 | [`completion:install`](/commands/completion#completioninstall) | Generates completion script for your preferred shell  |
 
 
+### [connectors](/commands/connectors)
+
+Manage the connectors of a project, or your own
+
+| Subcommand | description  |
+|:--------------------------- |:-----|
+| [`connectors:connect`](/commands/connectors#connectorsconnect) | Connect a service to a project  |
+| [`connectors:disconnect`](/commands/connectors#connectorsdisconnect) | Disconnect a service from a project, or one of your own from every project  |
+| [`connectors:list`](/commands/connectors#connectorslist) | List the connectors of a project, or your own  |
+
+
 ### [create](/commands/create)
 
 Create a new Netlify project using an AI agent

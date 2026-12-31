@@ -75,7 +75,7 @@ export const agentsFollowUp = async (
     if (!options.json) {
       log(`${chalk.green('✓')} Follow-up sent${agent ? ` to ${getAgentName(agent)}` : ''}. Following the agent…\n`)
     }
-    return followAndReport(runs, id, session, { json: options.json, full: options.full })
+    return followAndReport(runs, id, session, { json: options.json, full: options.full, project: options.project })
   }
 
   if (options.json) {

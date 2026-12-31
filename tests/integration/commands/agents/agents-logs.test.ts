@@ -102,6 +102,34 @@ describe('agents:logs command', () => {
     })
   })
 
+  test('names the command that connects a service the agent waits for, with the project it was given', async (t) => {
+    const session = {
+      ...mockSessionAwaitingInput,
+      interactions: { ref_1: { type: 'authorization', status: 'pending', payload: { service: 'mailchimp' } } },
+    }
+    const routes = [
+      ...baseRoutes,
+      { path: 'agent_runners/agent_runner_id/sessions', response: [mockSessionListEntry(session)] },
+      { path: 'agent_runners/agent_runner_id/sessions/session_waiting', response: session },
+    ]
+    const connect = 'netlify connectors:connect mailchimp --surface agent --project site_id'
+
+    await withSiteBuilder(t, async (builder) => {
+      await builder.build()
+      await withMockApi(routes, async ({ apiUrl }) => {
+        const options = getCLIOptions({ apiUrl, builder })
+
+        expect(await callCli(['agents:logs', 'agent_runner_id', '--project', 'site_id'], options)).toContain(connect)
+
+        const followed = (await callCli(
+          ['agents:logs', 'agent_runner_id', '--follow', '--project', 'site_id'],
+          options,
+        ).catch((error_: unknown) => error_)) as { stdout: string }
+        expect(followed.stdout).toContain(connect)
+      })
+    })
+  })
+
   test('--follow --json streams NDJSON steps and exits 0 when the agent finishes', async (t) => {
     let reads = 0
     const routes = [
