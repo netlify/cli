@@ -23,8 +23,8 @@ const connections = [
     name: 'Airtable',
     connected: false,
     surfaces: [
-      { name: 'agent', connected: false },
-      { name: 'runtime', ...teams },
+      { name: 'agent', auth: 'oauth', connected: false },
+      { name: 'runtime', auth: 'oauth', ...teams },
     ],
   },
   {
@@ -32,8 +32,8 @@ const connections = [
     name: 'Resend',
     connected: false,
     surfaces: [
-      { name: 'agent', connected: false },
-      { name: 'runtime', connected: false },
+      { name: 'agent', auth: 'token', connected: false },
+      { name: 'runtime', auth: 'token', connected: false },
     ],
   },
   { service: 'figma', name: 'Figma', ...mine },
@@ -155,8 +155,33 @@ describe('connectors in a project', () => {
       const output = (await cli(['connectors:connect', 'resend', '--surface', 'runtime'])) as string
 
       expect(output).toContain(pageUrl('resend', 'runtime'))
+      expect(output).toContain(
+        'In the dialog that opens there, paste your Resend API key. Only a team owner can connect the live app.',
+      )
       expect(output).toContain('netlify connectors:connect resend --surface runtime --check')
     })
+  })
+
+  test('connectors:connect says to sign in to a service that takes no key', async (t) => {
+    await withCli(t, async (cli) => {
+      expect(await cli(['connectors:connect', 'airtable', '--json'], true)).toMatchObject({
+        user_next_steps: 'Open the URL. In the dialog that opens there, sign in to Airtable and approve access.',
+      })
+    })
+  })
+
+  test('connectors:connect says to enter credentials for a service that takes several', async (t) => {
+    const snowflake = { service: 'snowflake', name: 'Snowflake', connected: false, auth: 'token', auth_style: 'fields' }
+
+    await withCli(
+      t,
+      async (cli) => {
+        expect(await cli(['connectors:connect', 'snowflake', '--json'], true)).toMatchObject({
+          user_next_steps: 'Open the URL. In the dialog that opens there, enter your Snowflake credentials.',
+        })
+      },
+      { mockRoutes: [...baseRoutes, { path: CONNECTIONS_PATH, response: { connections: [snowflake] } }] },
+    )
   })
 
   test('connectors:connect --json hands an agent the page and a check command', async (t) => {
@@ -166,6 +191,7 @@ describe('connectors in a project', () => {
         surface: 'agent',
         status: 'pending',
         url: pageUrl('resend', 'agent'),
+        user_next_steps: 'Open the URL. In the dialog that opens there, paste your Resend API key.',
         check_command: 'netlify connectors:connect resend --surface agent --check',
       })
     })

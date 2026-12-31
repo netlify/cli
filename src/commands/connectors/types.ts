@@ -7,11 +7,13 @@ export interface ApiConnectionState {
   needs_reconsent?: boolean
   connected_at?: string | null
   external_label?: string | null
+  auth?: string | null
 }
 
 export interface ApiSiteConnection extends ApiConnectionState {
   service: string
   name?: string | null
+  auth_style?: string | null
   surfaces?: (ApiConnectionState & { name: Surface })[]
 }
 
@@ -32,10 +34,13 @@ export interface SurfaceConnection {
   connected_at: string | null
 }
 
+export type ConnectWith = 'sign_in' | 'key' | 'fields'
+
 export interface ProjectConnector {
   service: string
   name: string
   surfaces: SurfaceConnection[]
+  connectsWith: Record<Surface, ConnectWith>
 }
 
 export interface UserConnection {

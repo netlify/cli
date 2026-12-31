@@ -10,6 +10,7 @@ import type {
   ApiSiteConnection,
   ApiUserConnection,
   ConnectionStatus,
+  ConnectWith,
   ProjectConnector,
   Surface,
   SurfaceConnection,
@@ -85,18 +86,28 @@ const toSurfaceConnection = (surface: Surface, state: ApiConnectionState): Surfa
   connected_at: state.connected_at ?? null,
 })
 
+const connectsWith = (state: ApiConnectionState | undefined, style: ApiSiteConnection['auth_style']): ConnectWith => {
+  if (style === 'fields') {
+    return 'fields'
+  }
+
+  return state?.auth === 'token' ? 'key' : 'sign_in'
+}
+
 const toProjectConnector = (connection: ApiSiteConnection): ProjectConnector => {
   const named = (surface: Surface) => connection.surfaces?.find(({ name }) => name === surface)
+  // A connection listed without surfaces carries the agent's state itself.
+  const agent = named('agent') ?? connection
   const runtime = named('runtime')
 
   return {
     service: connection.service,
     name: connection.name ?? connection.service,
-    surfaces: [
-      // A connection listed without surfaces carries the agent's state itself.
-      toSurfaceConnection('agent', named('agent') ?? connection),
-      ...(runtime ? [toSurfaceConnection('runtime', runtime)] : []),
-    ],
+    surfaces: [toSurfaceConnection('agent', agent), ...(runtime ? [toSurfaceConnection('runtime', runtime)] : [])],
+    connectsWith: {
+      agent: connectsWith(agent, connection.auth_style),
+      runtime: connectsWith(runtime, connection.auth_style),
+    },
   }
 }
 
@@ -123,6 +134,19 @@ export const connectUrl = (projectName: string, connector: ProjectConnector, sur
   const params = new URLSearchParams({ connector: connector.service, surface, source: 'cli' })
 
   return `${connectorsUrl(projectName)}?${params.toString()}`
+}
+
+const CONNECT_ACTIONS: Record<ConnectWith, (name: string) => string> = {
+  sign_in: (name) => `sign in to ${name} and approve access`,
+  key: (name) => `paste your ${name} API key`,
+  fields: (name) => `enter your ${name} credentials`,
+}
+
+// What the person does on the page the link opens.
+export const connectSteps = ({ connectsWith: ways, name }: ProjectConnector, surface: Surface) => {
+  const steps = `In the dialog that opens there, ${CONNECT_ACTIONS[ways[surface]](name)}.`
+
+  return surface === 'runtime' ? `${steps} Only a team owner can connect the live app.` : steps
 }
 
 export const hasProject = (command: BaseCommand) => Boolean(command.netlify.site.id)

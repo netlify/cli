@@ -8,7 +8,7 @@ import { projectFlag } from '../agents/output.js'
 import type BaseCommand from '../base-command.js'
 import type { ConnectorsConnectOptionValues } from './option_values.js'
 import type { ProjectConnector, Surface, SurfaceConnection } from './types.js'
-import { connectUrl, fetchProjectConnector, hasProject, surfaceOf, SURFACE_USERS } from './utils.js'
+import { connectSteps, connectUrl, fetchProjectConnector, hasProject, surfaceOf, SURFACE_USERS } from './utils.js'
 
 const CONNECTED_INTERVAL = 2e3
 // 5 minutes
@@ -66,10 +66,12 @@ export const connectorsConnect = async (
   }
 
   const url = connectUrl(siteInfo.name, connector, surface)
+  const steps = connectSteps(connector, surface)
   const checkCommand = `netlify connectors:connect ${connector.service} --surface ${surface} --check${projectFlag(options.project)}`
 
   log(`Opening the Connectors page of ${siteInfo.name} to connect ${connector.name}:`)
   log(`> ${url}`)
+  log(steps)
   const browserOpened = await openBrowser({ url, silentBrowserNoneError: true })
 
   if (!browserOpened && !isInteractive()) {
@@ -78,9 +80,10 @@ export const connectorsConnect = async (
       surface,
       status: 'pending',
       url,
+      user_next_steps: `Open the URL. ${steps}`,
       check_command: checkCommand,
       agent_next_steps:
-        'Give the URL to the user so they can connect the service. Then poll the check_command for up to ten minutes to see if it is connected, or wait for them to tell you and then use check_command after.',
+        'Give the user the URL and user_next_steps. Then poll the check_command for up to ten minutes to see if it is connected, or wait for them to tell you and then use check_command after.',
     })
     log()
     log(`After connecting, run: ${checkCommand}`)
